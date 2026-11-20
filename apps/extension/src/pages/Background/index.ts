@@ -1,3 +1,4 @@
+import { registerTabMenu } from "./tabMenu";
 import {
   getBrowser,
   getCurrentTabInfo,
@@ -33,6 +34,8 @@ type OnInputEnteredDisposition = `${chrome.omnibox.OnInputEnteredDisposition}`;
 // } from '../../@/lib/auth/auth.ts';
 
 const browser = getBrowser();
+
+registerTabMenu(browser);
 
 // This is the main functions that will be called when a bookmark is created, update or deleted
 // Won't work with axios xhr or something not supported by the browser
@@ -195,6 +198,7 @@ const browser = getBrowser();
 // This is for the context menus!
 // Example taken from: https://github.com/GoogleChrome/chrome-extensions-samples/blob/main/api-samples/contextMenus/basic/sample.js
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (String(info.menuItemId).startsWith("bulk-")) return;
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore
   await genericOnClick(info, tab);

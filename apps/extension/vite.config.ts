@@ -76,6 +76,7 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, "index.html"),
         options: path.resolve(__dirname, "src/pages/Options/options.html"),
+        picker: path.resolve(__dirname, "src/pages/Picker/picker.html"),
         background: path.resolve(__dirname, "src/pages/Background/index.ts"),
       },
       output: {
