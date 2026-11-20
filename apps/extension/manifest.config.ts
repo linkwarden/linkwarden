@@ -104,6 +104,7 @@ export function buildManifest(target: ManifestTarget) {
       "scripting",
       "activeTab",
       "tabs",
+      ...(target === "default" ? ["tabGroups"] : []),
       ...(options.bookmarks ? ["bookmarks"] : []),
       "contextMenus",
     ],
