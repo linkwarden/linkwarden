@@ -9,6 +9,8 @@
 }
 body {
   margin: 0;
+  background: inherit;
+  color: inherit;
 }
 .app {
   height: 100vh;
@@ -400,4 +402,28 @@ button:disabled {
 
 :root[data-theme="dark"] .theme-toggle:hover {
   background: #303442;
+}
+
+.metadata-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.metadata-fields button {
+  width: 100%;
+  justify-content: space-between;
+}
+.metadata-status {
+  margin: 8px 0 0;
+  color: #9a4c1c;
+  font-size: 12px;
+}
+:root[data-theme="dark"] .metadata-status {
+  color: #ffc58f;
+}
+@media (max-width: 600px) {
+  .metadata-fields {
+    grid-template-columns: 1fr;
+  }
 }

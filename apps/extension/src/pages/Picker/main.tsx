@@ -1,6 +1,26 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Monitor, Sun, Moon } from "lucide-react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import {
+  Form,
+  FormField,
+  FormItem,
+  FormLabel,
+} from "../../@/components/ui/Form";
+import TagInput from "../../@/components/TagInput";
+import CollectionInput from "../../@/components/CollectionInput";
+import { getConfig } from "../../@/lib/config";
+import type { configType } from "../../@/lib/validators/config";
+import { getCollections } from "../../@/lib/actions/collections";
+import { getShouldUseTagSearch, getTags } from "../../@/lib/actions/tags";
+import "../Popup/index.css";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 import type { CollectedTab } from "../../@/lib/tabCollector";
@@ -19,6 +39,13 @@ const nextTheme: Record<Theme, Theme> = {
   dark: "system",
 };
 
+type Metadata = {
+  collection: { id?: number; ownerId?: number; name: string };
+  tags: { name: string; id?: number }[];
+};
+
+const queryClient = new QueryClient();
+
 type PickerData = {
   tabs: CollectedTab[];
   groups: chrome.tabGroups.TabGroup[];
@@ -36,11 +63,71 @@ export function Picker() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  const [config, setConfig] = useState<configType>();
+  const [collectionOpen, setCollectionOpen] = useState(false);
+  const [tagSearch, setTagSearch] = useState("");
+  const form = useForm<Metadata>({
+    defaultValues: { collection: { name: "Unorganized" }, tags: [] },
+  });
+  const { setValue } = form;
+  const collection = form.watch("collection");
+  const tags = form.watch("tags");
+  const configured = !!config?.baseUrl && !!config?.apiKey;
+  const collectionsQuery = useQuery({
+    queryKey: ["collections", config?.baseUrl, config?.apiKey],
+    queryFn: async () =>
+      (
+        await getCollections(config!.baseUrl, config!.apiKey)
+      ).data.response.sort((a, b) => a.pathname.localeCompare(b.pathname)),
+    enabled: configured,
+  });
+  const { data: canSearchTags = false } = useQuery({
+    queryKey: ["tag-search-support", config?.baseUrl, config?.apiKey],
+    queryFn: () => getShouldUseTagSearch(config!.baseUrl, config!.apiKey),
+    enabled: configured,
+  });
+  const tagQuery = useInfiniteQuery({
+    queryKey: [
+      "tags",
+      config?.baseUrl,
+      config?.apiKey,
+      canSearchTags ? tagSearch : "",
+    ],
+    queryFn: ({ pageParam }) =>
+      getTags(
+        config!.baseUrl,
+        config!.apiKey,
+        pageParam,
+        canSearchTags ? tagSearch : ""
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: configured,
+  });
+  useEffect(() => {
+    let active = true;
+    void getConfig()
+      .then((value) => {
+        if (!active) return;
+        setConfig(value);
+        setValue("collection", {
+          name: value.defaultCollection || "Unorganized",
+        });
+      })
+      .catch(() => setError("Could not load Linkwarden configuration."));
+    return () => {
+      active = false;
+    };
+  }, [setValue]);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
       document.documentElement.dataset.theme =
         theme === "system" ? (preference.matches ? "dark" : "light") : theme;
+      document.documentElement.classList.toggle(
+        "dark",
+        document.documentElement.dataset.theme === "dark"
+      );
     };
     localStorage.setItem("linkwarden-picker-theme", theme);
     applyTheme();
@@ -144,6 +231,63 @@ export function Picker() {
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
+        <Form {...form}>
+          <div className="metadata-fields">
+            <FormField
+              control={form.control}
+              name="collection"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Collection</FormLabel>
+                  <CollectionInput
+                    value={field.value}
+                    onChange={field.onChange}
+                    collections={collectionsQuery.data}
+                    isLoading={configured && collectionsQuery.isLoading}
+                    open={collectionOpen}
+                    onOpenChange={setCollectionOpen}
+                    fullScreen={false}
+                  />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="tags"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Tags</FormLabel>
+                  <TagInput
+                    value={field.value}
+                    onChange={field.onChange}
+                    tags={
+                      tagQuery.data?.pages.flatMap((page) => page.tags) ?? []
+                    }
+                    hasNextPage={tagQuery.hasNextPage}
+                    isFetchingNextPage={tagQuery.isFetchingNextPage}
+                    onSearchChange={setTagSearch}
+                    onReachEnd={() => {
+                      if (tagQuery.hasNextPage && !tagQuery.isFetchingNextPage)
+                        void tagQuery.fetchNextPage();
+                    }}
+                  />
+                </FormItem>
+              )}
+            />
+          </div>
+        </Form>
+        {config && !configured && (
+          <p className="metadata-status">
+            Configure your Linkwarden server in the extension settings to load
+            collections and tags.
+          </p>
+        )}
+        {(collectionsQuery.isError || tagQuery.isError) && (
+          <p className="metadata-status" role="alert">
+            Could not load collections or tags from Linkwarden. Check the
+            extension settings and connection.
+          </p>
+        )}
         <div className="actions">
           <label>
             <input
@@ -342,6 +486,17 @@ export function Picker() {
           >
             <h2 id="preview-title">Final selection</h2>
             <p>Debug preview - nothing has been sent.</p>
+            <p>
+              <strong>Server:</strong> {config?.baseUrl || "Not configured"}
+            </p>
+            <p>
+              <strong>Collection:</strong> {collection?.name || "Unorganized"}
+              {collection?.id !== undefined && ` (ID ${collection.id})`}
+            </p>
+            <p>
+              <strong>Tags:</strong>{" "}
+              {tags.length ? tags.map((tag) => tag.name).join(", ") : "None"}
+            </p>
             <div className="preview-list">
               {selectedTabs.map((tab) => (
                 <div className="preview-row" key={tab.id}>
@@ -360,4 +515,8 @@ export function Picker() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Picker />);
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={queryClient}>
+    <Picker />
+  </QueryClientProvider>
+);
