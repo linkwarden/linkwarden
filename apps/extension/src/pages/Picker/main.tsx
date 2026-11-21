@@ -1,9 +1,23 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Monitor, Sun, Moon } from "lucide-react";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
+
+type Theme = "system" | "light" | "dark";
+
+const themeLabels: Record<Theme, string> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+};
+const nextTheme: Record<Theme, Theme> = {
+  system: "light",
+  light: "dark",
+  dark: "system",
+};
 
 type PickerData = {
   tabs: CollectedTab[];
@@ -13,11 +27,26 @@ type PickerData = {
 };
 
 export function Picker() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("linkwarden-picker-theme");
+    return saved === "light" || saved === "dark" ? saved : "system";
+  });
   const [data, setData] = useState<PickerData>();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      document.documentElement.dataset.theme =
+        theme === "system" ? (preference.matches ? "dark" : "light") : theme;
+    };
+    localStorage.setItem("linkwarden-picker-theme", theme);
+    applyTheme();
+    preference.addEventListener("change", applyTheme);
+    return () => preference.removeEventListener("change", applyTheme);
+  }, [theme]);
   useEffect(() => {
     const key = new URLSearchParams(location.search).get("key");
     if (!key) {
@@ -82,7 +111,28 @@ export function Picker() {
       <header>
         <div className="heading">
           <div>
-            <p className="eyebrow">LINKWARDEN</p>
+            <div className="brand-row">
+              <button
+                className="theme-toggle"
+                type="button"
+                title={`Theme: ${themeLabels[theme]}. Switch to ${
+                  themeLabels[nextTheme[theme]]
+                }`}
+                aria-label={`Theme: ${themeLabels[theme]}. Switch to ${
+                  themeLabels[nextTheme[theme]]
+                }`}
+                onClick={() => setTheme(nextTheme[theme])}
+              >
+                {theme === "system" ? (
+                  <Monitor size={16} />
+                ) : theme === "light" ? (
+                  <Sun size={16} />
+                ) : (
+                  <Moon size={16} />
+                )}
+              </button>
+              <p className="eyebrow">LINKWARDEN</p>
+            </div>
             <h1>Choose tabs</h1>
           </div>
           <span className="count">{selected.size} selected</span>
