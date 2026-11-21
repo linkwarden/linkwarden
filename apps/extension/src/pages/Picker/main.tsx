@@ -120,6 +120,7 @@ export function Picker() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [batch, setBatch] = useState<BatchState>();
   const [batchChecked, setBatchChecked] = useState(false);
   const [batchError, setBatchError] = useState("");
@@ -399,13 +400,31 @@ export function Picker() {
             </div>
             <span className="count">{selected.size} selected</span>
           </div>
-          <input
-            className="search"
-            type="search"
-            placeholder="Search tabs, URLs or groups"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          />
+          <div className="search-field">
+            <input
+              ref={searchRef}
+              className="search"
+              type="search"
+              aria-label="Search tabs, URLs or groups"
+              placeholder="Search tabs, URLs or groups"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            />
+            {filter && (
+              <button
+                type="button"
+                className="clear-search"
+                title="Clear search"
+                aria-label="Clear search"
+                onClick={() => {
+                  setFilter("");
+                  searchRef.current?.focus();
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <Form {...form}>
             <div className="metadata-fields">
               <FormField
@@ -436,6 +455,7 @@ export function Picker() {
                       value={field.value}
                       onChange={field.onChange}
                       keepOpenOnSelect
+                      placeholder="Select tags"
                       tags={
                         tagQuery.data?.pages.flatMap((page) => page.tags) ?? []
                       }
@@ -724,6 +744,7 @@ export function Picker() {
               selectedTabs.length === 0 || !batchChecked || batchPending
             }
             onClick={() => {
+              setFilter("");
               if (!configured) {
                 setBatchError(
                   "Configure the Linkwarden server and API key in the extension settings first."

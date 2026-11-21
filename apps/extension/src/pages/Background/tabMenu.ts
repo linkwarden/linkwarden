@@ -52,7 +52,7 @@ export function registerTabMenu(browser: typeof chrome) {
     menus.create({
       id: ids.choose,
       parentId: ids.root,
-      title: "Choose tabs…",
+      title: "Choose tabs",
       contexts: ["tab"],
     });
   });

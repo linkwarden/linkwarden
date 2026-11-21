@@ -12,6 +12,30 @@ function event() {
 }
 
 describe("tab context menu", () => {
+  it("registers tab menu actions without ellipses", () => {
+    const installed = event();
+    const create = vi.fn();
+    const browser = {
+      contextMenus: {
+        onShown: event(),
+        onHidden: event(),
+        onClicked: event(),
+        create,
+        refresh: vi.fn(),
+      },
+      runtime: { onInstalled: installed },
+    } as unknown as typeof chrome;
+    registerTabMenu(browser);
+    installed.fire();
+    expect(create.mock.calls.map(([item]) => item.title)).toEqual([
+      "Linkwarden",
+      "Send tab",
+      "Send selected tabs",
+      "Send group",
+      "Choose tabs",
+    ]);
+  });
+
   it("shows current-window selection and group information", async () => {
     const shown = event();
     const hidden = event();

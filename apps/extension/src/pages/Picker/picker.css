@@ -606,3 +606,36 @@ button:disabled {
 .batch-results li + li {
   margin-top: 8px;
 }
+
+.search-field {
+  position: relative;
+}
+.search-field .search {
+  padding-right: 44px;
+}
+.search-field input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+.clear-search {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #687187;
+}
+.clear-search:hover {
+  background: #eef0f6;
+}
+:root[data-theme="dark"] .clear-search {
+  color: #a7aec0;
+}
+:root[data-theme="dark"] .clear-search:hover {
+  background: #303442;
+}
