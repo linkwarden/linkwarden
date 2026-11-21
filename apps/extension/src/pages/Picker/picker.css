@@ -589,3 +589,20 @@ button:disabled {
 :root[data-theme="dark"] .help-close:hover {
   background: #303442;
 }
+
+.batch-results {
+  flex: 1;
+  min-width: 0;
+}
+.batch-results p {
+  margin: 4px 0 0;
+}
+.batch-results details {
+  max-height: 160px;
+  overflow: auto;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.batch-results li + li {
+  margin-top: 8px;
+}

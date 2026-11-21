@@ -23,11 +23,8 @@ import { getShouldUseTagSearch, getTags } from "../../@/lib/actions/tags";
 import "../Popup/index.css";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
-import {
-  DEFAULT_SIMULATION_DELAY_SECONDS,
-  SIMULATION_STORAGE_KEY,
-} from "../../@/lib/batchSimulation";
-import type { SimulationState } from "../../@/lib/batchSimulation";
+import { BATCH_STORAGE_KEY } from "../../@/lib/batchTransfer";
+import type { BatchState } from "../../@/lib/batchTransfer";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -98,12 +95,15 @@ function Help() {
             </button>
           </div>
           <ul>
-            <li>Closing the picker does not stop a running simulation.</li>
+            <li>Closing the picker does not stop a transfer.</li>
             <li>
               To check progress, right-click any tab and choose any Linkwarden
               tab menu action.
             </li>
-            <li>Closing the browser ends the current simulation session.</li>
+            <li>
+              Closing the browser ends the current transfer. Links already
+              received remain in Linkwarden.
+            </li>
           </ul>
         </dialog>
       )}
@@ -120,12 +120,10 @@ export function Picker() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
-  const [showPreview, setShowPreview] = useState(false);
-  const [simulation, setSimulation] = useState<SimulationState>();
-  const [simulationChecked, setSimulationChecked] = useState(false);
-  const [delay, setDelay] = useState(DEFAULT_SIMULATION_DELAY_SECONDS);
-  const [simulationError, setSimulationError] = useState("");
-  const [simulationPending, setSimulationPending] = useState(false);
+  const [batch, setBatch] = useState<BatchState>();
+  const [batchChecked, setBatchChecked] = useState(false);
+  const [batchError, setBatchError] = useState("");
+  const [batchPending, setBatchPending] = useState(false);
   const [clearedBatchId, setClearedBatchId] = useState<string>();
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
@@ -206,26 +204,25 @@ export function Picker() {
       changes: { [key: string]: chrome.storage.StorageChange },
       area: string
     ) => {
-      if (area !== "session" || !(SIMULATION_STORAGE_KEY in changes)) return;
+      if (area !== "session" || !(BATCH_STORAGE_KEY in changes)) return;
       updated = true;
-      setSimulation(
-        changes[SIMULATION_STORAGE_KEY].newValue as SimulationState | undefined
-      );
+      setBatch(changes[BATCH_STORAGE_KEY].newValue as BatchState | undefined);
     };
     browser.storage.onChanged.addListener(onChanged);
+    void browser.runtime
+      .sendMessage({ type: "batch-check" })
+      .catch(() => undefined);
     void browser.storage.session
-      .get(SIMULATION_STORAGE_KEY)
+      .get(BATCH_STORAGE_KEY)
       .then((result) => {
         if (active && !updated)
-          setSimulation(
-            result[SIMULATION_STORAGE_KEY] as SimulationState | undefined
-          );
+          setBatch(result[BATCH_STORAGE_KEY] as BatchState | undefined);
       })
       .catch(() => {
-        if (active) setSimulationError("Could not read simulation progress.");
+        if (active) setBatchError("Could not read batch progress.");
       })
       .finally(() => {
-        if (active) setSimulationChecked(true);
+        if (active) setBatchChecked(true);
       });
     return () => {
       active = false;
@@ -254,15 +251,11 @@ export function Picker() {
       .catch(() => setError("The tab selection could not be loaded."));
   }, []);
   useEffect(() => {
-    if (
-      data &&
-      simulation?.status === "complete" &&
-      simulation.id !== clearedBatchId
-    ) {
+    if (data && batch?.status === "complete" && batch.id !== clearedBatchId) {
       setSelected(new Set());
-      setClearedBatchId(simulation.id);
+      setClearedBatchId(batch.id);
     }
-  }, [data, simulation, clearedBatchId]);
+  }, [data, batch, clearedBatchId]);
   const toggle = (ids: number[], checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -299,9 +292,9 @@ export function Picker() {
       </span>
     </label>
   );
-  if (simulation?.status === "running") {
-    const total = simulation.items.length;
-    const percentage = Math.round((simulation.processed / total) * 100);
+  if (batch?.status === "running") {
+    const total = batch.items.length;
+    const percentage = Math.round((batch.results.length / total) * 100);
     return (
       <div className="app processing-view">
         <header>
@@ -309,19 +302,20 @@ export function Picker() {
             <Help />
             <p className="eyebrow">LINKWARDEN</p>
           </div>
-          <h1>Simulated transfer</h1>
+          <h1>Sending tabs</h1>
           <p role="status">
-            {simulation.processed} of {total} processed ({percentage}%)
+            {batch.results.length} of {total} processed ({percentage}%)
           </p>
-          <progress max={total} value={simulation.processed} />
+          <progress max={total} value={batch.results.length} />
           <p className="processing-note">
-            Simulation only - no links have been sent.
+            Keep this window open to follow progress, or reopen it from the
+            Linkwarden tab menu.
           </p>
         </header>
         <main className="processing-list">
           <section className="selected-summary" aria-label="Pending tabs">
             <h2>
-              Pending tabs <span>{total - simulation.processed}</span>
+              Pending tabs <span>{total - batch.results.length}</span>
             </h2>
             <div className="processing-table-scroll">
               <table>
@@ -334,10 +328,10 @@ export function Picker() {
                   </tr>
                 </thead>
                 <tbody>
-                  {simulation.items
-                    .slice(simulation.processed)
+                  {batch.items
+                    .slice(batch.results.length)
                     .map((item, index) => (
-                      <tr key={`${simulation.processed + index}-${item.url}`}>
+                      <tr key={`${batch.results.length + index}-${item.url}`}>
                         <td>{item.title}</td>
                         <td>
                           {item.groupName ? (
@@ -361,7 +355,7 @@ export function Picker() {
           </section>
         </main>
         <footer>
-          <span>Collection: {simulation.collection.name}</span>
+          <span>Collection: {batch.collection.name}</span>
           <button type="button" onClick={() => window.close()}>
             Close window
           </button>
@@ -373,7 +367,7 @@ export function Picker() {
     <div className="app">
       <fieldset
         className="picker-content"
-        disabled={!simulationChecked || simulationPending}
+        disabled={!batchChecked || batchPending}
       >
         <header>
           <div className="heading">
@@ -644,37 +638,76 @@ export function Picker() {
           )}
         </main>
       </fieldset>
-      {simulation && (
+      {batch && (
         <div className="result-notice" role="status">
-          <span>
-            {simulation.status === "complete"
-              ? `Simulation complete: ${simulation.processed} of ${simulation.items.length} items processed.`
-              : `Simulation stopped after ${simulation.processed} of ${
-                  simulation.items.length
-                } items. ${simulation.error || ""}`}{" "}
-            No links were sent.
-          </span>
+          <div className="batch-results">
+            <strong>
+              {batch.status === "complete"
+                ? "Transfer complete"
+                : "Transfer stopped"}
+            </strong>
+            <p>
+              {
+                batch.results.filter((result) => result.status === "saved")
+                  .length
+              }{" "}
+              saved,{" "}
+              {
+                batch.results.filter((result) => result.status === "skipped")
+                  .length
+              }{" "}
+              skipped,{" "}
+              {
+                batch.results.filter((result) => result.status === "failed")
+                  .length
+              }{" "}
+              failed.
+            </p>
+            {batch.error && <p>{batch.error}</p>}
+            {batch.results.some((result) => result.status !== "saved") && (
+              <details>
+                <summary>Skipped and failed links</summary>
+                <ul>
+                  {batch.results.map((result, index) =>
+                    result.status === "saved" ? null : (
+                      <li key={index}>
+                        <strong>{batch.items[index].title}</strong> -{" "}
+                        {result.status}:{" "}
+                        {result.message || "No detail available"}
+                        <br />
+                        {batch.items[index].url}
+                      </li>
+                    )
+                  )}
+                </ul>
+              </details>
+            )}
+          </div>
           <button
             type="button"
-            disabled={simulationPending}
+            disabled={batchPending}
             onClick={() => {
-              setSimulationPending(true);
+              setBatchPending(true);
               void getBrowser()
-                .runtime.sendMessage({ type: "simulation-clear" })
+                .runtime.sendMessage({ type: "batch-clear" })
                 .then((result) => {
                   if (!result?.ok)
-                    setSimulationError(
-                      result?.error || "Could not clear simulation."
+                    setBatchError(
+                      result?.error || "Could not clear transfer results."
                     );
                 })
-                .catch(() => setSimulationError("Could not clear simulation."))
-                .finally(() => setSimulationPending(false));
+                .catch(() => setBatchError("Could not clear transfer results."))
+                .finally(() => setBatchPending(false));
             }}
           >
             Dismiss
           </button>
-          {simulationError && <span role="alert">{simulationError}</span>}
         </div>
+      )}
+      {batchError && (
+        <p className="metadata-status" role="alert">
+          {batchError}
+        </p>
       )}
       <footer>
         <span>
@@ -688,116 +721,51 @@ export function Picker() {
             className="primary"
             type="button"
             disabled={
-              selectedTabs.length === 0 ||
-              !simulationChecked ||
-              simulationPending
+              selectedTabs.length === 0 || !batchChecked || batchPending
             }
-            onClick={() => setShowPreview(true)}
+            onClick={() => {
+              if (!configured) {
+                setBatchError(
+                  "Configure the Linkwarden server and API key in the extension settings first."
+                );
+                return;
+              }
+              setBatchPending(true);
+              setBatchError("");
+              const request = {
+                items: selectedTabs.map((tab) => {
+                  const group = data.groups.find(
+                    (item) =>
+                      item.id === tab.groupId && item.windowId === tab.windowId
+                  );
+                  return {
+                    title: tab.title || "",
+                    url: bookmarkableUrl(tab.url)!,
+                    groupName: group
+                      ? group.title || "Unnamed group"
+                      : undefined,
+                    groupColor: group?.color,
+                    windowLabel: `Window ${windows.indexOf(tab.windowId) + 1}`,
+                  };
+                }),
+                collection,
+                tags,
+                server: config?.baseUrl || "",
+              };
+              void getBrowser()
+                .runtime.sendMessage({ type: "batch-start", request })
+                .then((result) => {
+                  if (!result?.ok)
+                    setBatchError(result?.error || "Could not start transfer.");
+                })
+                .catch(() => setBatchError("Could not start transfer."))
+                .finally(() => setBatchPending(false));
+            }}
           >
             Send to Linkwarden
           </button>
         </div>
       </footer>
-      {showPreview && (
-        <div className="overlay">
-          <section
-            className="preview"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="preview-title"
-          >
-            <h2 id="preview-title">Final selection</h2>
-            <p>Debug preview - nothing has been sent.</p>
-            <p>
-              <strong>Server:</strong> {config?.baseUrl || "Not configured"}
-            </p>
-            <p>
-              <strong>Collection:</strong> {collection?.name || "Unorganized"}
-              {collection?.id !== undefined && ` (ID ${collection.id})`}
-            </p>
-            <p>
-              <strong>Tags:</strong>{" "}
-              {tags.length ? tags.map((tag) => tag.name).join(", ") : "None"}
-            </p>
-            <div className="preview-list">
-              {selectedTabs.map((tab) => (
-                <div className="preview-row" key={tab.id}>
-                  <strong>{tab.title || "Untitled tab"}</strong>
-                  <span>{bookmarkableUrl(tab.url)}</span>
-                </div>
-              ))}
-            </div>
-            <label className="delay-control">
-              Delay between items (seconds)
-              <input
-                type="number"
-                min="0.1"
-                step="0.1"
-                value={delay}
-                onChange={(event) => setDelay(event.target.valueAsNumber)}
-              />
-            </label>
-            {simulationError && <p role="alert">{simulationError}</p>}
-            <div className="action-buttons preview-actions">
-              <button type="button" onClick={() => setShowPreview(false)}>
-                Back to selection
-              </button>
-              <button
-                className="primary"
-                type="button"
-                disabled={
-                  simulationPending || !Number.isFinite(delay) || delay <= 0
-                }
-                onClick={() => {
-                  setSimulationPending(true);
-                  setSimulationError("");
-                  const request = {
-                    items: selectedTabs.map((tab) => {
-                      const group = data.groups.find(
-                        (item) =>
-                          item.id === tab.groupId &&
-                          item.windowId === tab.windowId
-                      );
-                      return {
-                        title: tab.title || "Untitled tab",
-                        url: bookmarkableUrl(tab.url)!,
-                        groupName: group
-                          ? group.title || "Unnamed group"
-                          : undefined,
-                        groupColor: group?.color,
-                        windowLabel: `Window ${
-                          windows.indexOf(tab.windowId) + 1
-                        }`,
-                      };
-                    }),
-                    collection,
-                    tags,
-                    server: config?.baseUrl || "",
-                    delaySeconds: delay,
-                  };
-                  void getBrowser()
-                    .runtime.sendMessage({ type: "simulation-start", request })
-                    .then((result) => {
-                      if (!result?.ok) {
-                        setSimulationError(
-                          result?.error || "Could not start simulation."
-                        );
-                        return;
-                      }
-                      setShowPreview(false);
-                    })
-                    .catch(() =>
-                      setSimulationError("Could not start simulation.")
-                    )
-                    .finally(() => setSimulationPending(false));
-                }}
-              >
-                Start simulated transfer
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
     </div>
   );
 }
