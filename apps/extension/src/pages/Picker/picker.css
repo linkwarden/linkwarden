@@ -531,3 +531,61 @@ button:disabled {
     padding: 12px 18px;
   }
 }
+
+.help-toggle,
+.help-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+}
+.help-toggle:hover,
+.help-close:hover {
+  background: #eef0f6;
+}
+.help-dialog {
+  width: min(480px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 22px 24px;
+  border: 1px solid #dfe2eb;
+  border-radius: 12px;
+  background: #fff;
+  color: #202331;
+  box-shadow: 0 18px 50px #0004;
+}
+.help-dialog::backdrop {
+  background: #0009;
+}
+.help-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.help-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.help-dialog ul {
+  margin: 18px 0 0;
+  padding-left: 20px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.help-dialog li + li {
+  margin-top: 12px;
+}
+:root[data-theme="dark"] .help-dialog {
+  background: #222530;
+  color: #e9eaf1;
+  border-color: #555b6e;
+}
+:root[data-theme="dark"] .help-toggle:hover,
+:root[data-theme="dark"] .help-close:hover {
+  background: #303442;
+}

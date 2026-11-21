@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Monitor, Sun, Moon } from "lucide-react";
+import { CircleHelp, Monitor, Sun, Moon, X } from "lucide-react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -57,6 +57,59 @@ type PickerData = {
   selectedIds: number[];
   sourceWindowId: number;
 };
+
+function Help() {
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (open && dialog.current && !dialog.current.open)
+      dialog.current.showModal();
+  }, [open]);
+
+  return (
+    <>
+      <button
+        type="button"
+        className="help-toggle"
+        title="Help and tips"
+        aria-label="Help and tips"
+        onClick={() => setOpen(true)}
+      >
+        <CircleHelp size={17} aria-hidden="true" />
+      </button>
+      {open && (
+        <dialog
+          ref={dialog}
+          className="help-dialog"
+          aria-labelledby="help-title"
+          onClose={() => setOpen(false)}
+        >
+          <div className="help-heading">
+            <h2 id="help-title">Help and tips</h2>
+            <button
+              type="button"
+              className="help-close"
+              aria-label="Close help"
+              title="Close"
+              onClick={() => dialog.current?.close()}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <ul>
+            <li>Closing the picker does not stop a running simulation.</li>
+            <li>
+              To check progress, right-click any tab and choose any Linkwarden
+              tab menu action.
+            </li>
+            <li>Closing the browser ends the current simulation session.</li>
+          </ul>
+        </dialog>
+      )}
+    </>
+  );
+}
 
 export function Picker() {
   const [theme, setTheme] = useState<Theme>(() => {
@@ -252,7 +305,10 @@ export function Picker() {
     return (
       <div className="app processing-view">
         <header>
-          <p className="eyebrow">LINKWARDEN</p>
+          <div className="brand-row">
+            <Help />
+            <p className="eyebrow">LINKWARDEN</p>
+          </div>
           <h1>Simulated transfer</h1>
           <p role="status">
             {simulation.processed} of {total} processed ({percentage}%)
@@ -323,6 +379,7 @@ export function Picker() {
           <div className="heading">
             <div>
               <div className="brand-row">
+                <Help />
                 <button
                   className="theme-toggle"
                   type="button"
