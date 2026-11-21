@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { getBrowser } from "../../@/lib/utils";
+import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -16,6 +17,7 @@ export function Picker() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const [showPreview, setShowPreview] = useState(false);
   useEffect(() => {
     const key = new URLSearchParams(location.search).get("key");
     if (!key) {
@@ -50,6 +52,14 @@ export function Picker() {
   const matches = (tab: CollectedTab) =>
     !search ||
     `${tab.title ?? ""} ${tab.url ?? ""}`.toLowerCase().includes(search);
+  const groupMatches = (group: chrome.tabGroups.TabGroup) =>
+    !!search && (group.title || "Unnamed group").toLowerCase().includes(search);
+  const visibleTab = (tab: CollectedTab) =>
+    matches(tab) ||
+    data.groups.some(
+      (group) => group.id === tab.groupId && groupMatches(group)
+    );
+  const selectedTabs = data.tabs.filter((tab) => selected.has(tab.id));
   const row = (tab: CollectedTab) => (
     <label className="tab" key={tab.id}>
       <input
@@ -80,7 +90,7 @@ export function Picker() {
         <input
           className="search"
           type="search"
-          placeholder="Search titles or URLs"
+          placeholder="Search tabs, URLs or groups"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
@@ -98,17 +108,91 @@ export function Picker() {
             />{" "}
             Select all tabs in all windows
           </label>
-          <button type="button" onClick={() => setSelected(new Set())}>
-            Clear selection
-          </button>
+          <div className="action-buttons">
+            <button
+              type="button"
+              onClick={() =>
+                setSelected(
+                  new Set(
+                    data.tabs
+                      .filter((tab) => !selected.has(tab.id))
+                      .map((tab) => tab.id)
+                  )
+                )
+              }
+            >
+              Reverse selection
+            </button>
+            <button type="button" onClick={() => setSelected(new Set())}>
+              Clear selection
+            </button>
+          </div>
         </div>
       </header>
       <main className="windows">
+        <section className="selected-summary" aria-label="Tabs to send">
+          <h2>
+            Tabs to send <span>{selectedTabs.length}</span>
+          </h2>
+          {selectedTabs.length === 0 ? (
+            <p>No tabs selected.</p>
+          ) : (
+            <div className="summary-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tab</th>
+                    <th>Group</th>
+                    <th>Window</th>
+                    <th>URL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedTabs.map((tab) => {
+                    const group = data.groups.find(
+                      (item) =>
+                        item.id === tab.groupId &&
+                        item.windowId === tab.windowId
+                    );
+                    return (
+                      <tr key={tab.id}>
+                        <td>
+                          <label className="summary-tab">
+                            <input
+                              type="checkbox"
+                              checked
+                              onChange={() => toggle([tab.id], false)}
+                            />
+                            <span>
+                              {tab.title || tab.url || "Untitled tab"}
+                            </span>
+                          </label>
+                        </td>
+                        <td>
+                          {group ? (
+                            <span className="summary-group">
+                              <span className={`color color-${group.color}`} />
+                              {group.title || "Unnamed group"}
+                            </span>
+                          ) : (
+                            "Ungrouped"
+                          )}
+                        </td>
+                        <td>Window {windows.indexOf(tab.windowId) + 1}</td>
+                        <td className="summary-url">{tab.url}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
         {windows.map((windowId, index) => {
           const windowTabs = data.tabs.filter(
             (tab) => tab.windowId === windowId
           );
-          const visible = windowTabs.filter(matches);
+          const visible = windowTabs.filter(visibleTab);
           if (!visible.length) return null;
           const groups = data.groups.filter(
             (group) => group.windowId === windowId
@@ -140,7 +224,7 @@ export function Picker() {
                 const members = windowTabs.filter(
                   (tab) => tab.groupId === group.id
                 );
-                const shown = members.filter(matches);
+                const shown = members.filter(visibleTab);
                 if (!shown.length) return null;
                 return (
                   <div className="group" key={group.id}>
@@ -176,7 +260,7 @@ export function Picker() {
           );
         })}
         {data.tabs.length === 0 && <p>No tabs available.</p>}
-        {data.tabs.length > 0 && !data.tabs.some(matches) && (
+        {data.tabs.length > 0 && !data.tabs.some(visibleTab) && (
           <p>No tabs match your search.</p>
         )}
       </main>
@@ -184,10 +268,44 @@ export function Picker() {
         <span>
           {selected.size} of {data.tabs.length} tabs selected
         </span>
-        <button type="button" onClick={() => window.close()}>
-          Close
-        </button>
+        <div className="action-buttons">
+          <button type="button" onClick={() => window.close()}>
+            Close
+          </button>
+          <button
+            className="primary"
+            type="button"
+            disabled={selectedTabs.length === 0}
+            onClick={() => setShowPreview(true)}
+          >
+            Send to Linkwarden
+          </button>
+        </div>
       </footer>
+      {showPreview && (
+        <div className="overlay">
+          <section
+            className="preview"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="preview-title"
+          >
+            <h2 id="preview-title">Final selection</h2>
+            <p>Debug preview - nothing has been sent.</p>
+            <div className="preview-list">
+              {selectedTabs.map((tab) => (
+                <div className="preview-row" key={tab.id}>
+                  <strong>{tab.title || "Untitled tab"}</strong>
+                  <span>{bookmarkableUrl(tab.url)}</span>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => setShowPreview(false)}>
+              Back to selection
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

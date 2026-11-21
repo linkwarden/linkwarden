@@ -18,7 +18,10 @@ describe("tab context menu", () => {
     const clicked = event();
     const installed = event();
     const update = vi.fn().mockResolvedValue(undefined);
-    const query = vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    const query = vi.fn().mockResolvedValue([
+      { id: 1, url: "https://one.example" },
+      { id: 2, url: "https://two.example" },
+    ]);
     const browser = {
       contextMenus: {
         onShown: shown,
@@ -33,7 +36,10 @@ describe("tab context menu", () => {
       tabGroups: { get: vi.fn().mockResolvedValue({ title: "Research" }) },
     } as unknown as typeof chrome;
     registerTabMenu(browser);
-    shown.fire({ contexts: ["tab"] }, { id: 1, windowId: 9, groupId: 7 });
+    shown.fire(
+      { contexts: ["tab"] },
+      { id: 1, windowId: 9, groupId: 7, url: "https://one.example" }
+    );
     await vi.waitFor(() =>
       expect(update).toHaveBeenCalledWith("bulk-group", {
         visible: true,
@@ -44,6 +50,45 @@ describe("tab context menu", () => {
     expect(update).toHaveBeenCalledWith("bulk-selected", {
       visible: true,
       title: "Send selected tabs (2)",
+    });
+  });
+
+  it("hides send actions for internal pages and counts only eligible selections", async () => {
+    const shown = event();
+    const update = vi.fn().mockResolvedValue(undefined);
+    const browser = {
+      contextMenus: {
+        onShown: shown,
+        onHidden: event(),
+        onClicked: event(),
+        update,
+        create: vi.fn(),
+        refresh: vi.fn().mockResolvedValue(undefined),
+      },
+      runtime: { onInstalled: event() },
+      tabs: {
+        query: vi.fn().mockResolvedValue([
+          { id: 1, url: "about:debugging" },
+          { id: 2, url: "https://example.com" },
+        ]),
+      },
+      tabGroups: { get: vi.fn().mockResolvedValue({ title: "Research" }) },
+    } as unknown as typeof chrome;
+    registerTabMenu(browser);
+    shown.fire(
+      { contexts: ["tab"] },
+      { id: 1, windowId: 9, groupId: 7, url: "about:debugging" }
+    );
+    await vi.waitFor(() =>
+      expect(update).toHaveBeenCalledWith("bulk-selected", {
+        visible: false,
+        title: "Send selected tabs (1)",
+      })
+    );
+    expect(update).toHaveBeenCalledWith("bulk-tab", { visible: false });
+    expect(update).toHaveBeenCalledWith("bulk-group", {
+      visible: false,
+      title: expect.stringContaining("Research"),
     });
   });
 

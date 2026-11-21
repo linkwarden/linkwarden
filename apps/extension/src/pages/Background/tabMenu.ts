@@ -1,4 +1,5 @@
 import { TabCollector } from "../../@/lib/tabCollector";
+import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 
 const ids = {
   root: "bulk-tabs",
@@ -32,6 +33,7 @@ export function registerTabMenu(browser: typeof chrome) {
       parentId: ids.root,
       title: "Send tab",
       contexts: ["tab"],
+      visible: false,
     });
     menus.create({
       id: ids.selected,
@@ -66,6 +68,7 @@ export function registerTabMenu(browser: typeof chrome) {
     void (async () => {
       try {
         await Promise.all([
+          menus.update(ids.tab, { visible: false }),
           menus.update(ids.selected, { visible: false }),
           menus.update(ids.group, { visible: false }),
         ]);
@@ -79,15 +82,17 @@ export function registerTabMenu(browser: typeof chrome) {
         ]);
         if (generation !== menuGeneration) return;
         highlightedIds = selected.flatMap((item) =>
-          item.id === undefined ? [] : [item.id]
+          item.id === undefined || !bookmarkableUrl(item.url) ? [] : [item.id]
         );
+        const eligible = !!bookmarkableUrl(tab.url);
         await Promise.all([
+          menus.update(ids.tab, { visible: eligible }),
           menus.update(ids.selected, {
-            visible: highlightedIds.length > 1,
+            visible: eligible && highlightedIds.length > 1,
             title: `Send selected tabs (${highlightedIds.length})`,
           }),
           menus.update(ids.group, {
-            visible: !!group,
+            visible: eligible && !!group,
             title: `Send group “${group?.title || "Unnamed group"}”`,
           }),
         ]);
@@ -120,13 +125,21 @@ export function registerTabMenu(browser: typeof chrome) {
           collector.getTabsInAllWindows(),
           collector.getGroupsInAllWindows(),
         ]);
-        const snapshot = collector.createSnapshot(tabs);
+        const snapshot = collector
+          .createSnapshot(tabs)
+          .filter((item) => bookmarkableUrl(item.url));
         let selectedIds = [tab.id!];
-        if (action === ids.selected) selectedIds = selectedAtClick;
+        if (action === ids.selected)
+          selectedIds = selectedAtClick.filter((id) =>
+            snapshot.some((item) => item.id === id)
+          );
         if (action === ids.group)
           selectedIds = snapshot
             .filter((item) => item.groupId === tab.groupId)
             .map((item) => item.id);
+        selectedIds = selectedIds.filter((id) =>
+          snapshot.some((item) => item.id === id)
+        );
         const key = `tab-picker-${crypto.randomUUID()}`;
         await browser.storage.session.set({
           [key]: {

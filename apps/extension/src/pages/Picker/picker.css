@@ -245,3 +245,126 @@ footer {
     align-items: flex-start;
   }
 }
+
+.action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.selected-summary {
+  background: #fff;
+  border: 1px solid #e0e3ec;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+}
+.selected-summary h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+.selected-summary h2 span,
+.selected-summary p {
+  font-size: 13px;
+  color: #687187;
+  font-weight: normal;
+}
+.summary-scroll {
+  max-height: 220px;
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+th,
+td {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid #e8eaf0;
+}
+th {
+  color: #687187;
+}
+.summary-tab,
+.summary-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.summary-url {
+  max-width: 260px;
+  overflow-wrap: anywhere;
+  color: #687187;
+}
+.primary {
+  background: #5b5ce2;
+  border-color: #5b5ce2;
+  color: white;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: #0009;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.preview {
+  background: #fff;
+  color: #202331;
+  border-radius: 12px;
+  padding: 24px;
+  width: min(700px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.preview h2,
+.preview p {
+  margin: 0;
+}
+.preview-list {
+  overflow: auto;
+}
+.preview-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e8eaf0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.preview-row span {
+  color: #687187;
+}
+.preview button {
+  align-self: flex-end;
+}
+@media (prefers-color-scheme: dark) {
+  .selected-summary,
+  .preview {
+    background: #222530;
+    color: #e9eaf1;
+    border-color: #393e4d;
+  }
+  th,
+  td,
+  .preview-row {
+    border-color: #393e4d;
+  }
+  .summary-url,
+  .preview-row span,
+  .selected-summary p,
+  .selected-summary h2 span,
+  th {
+    color: #a7aec0;
+  }
+}
