@@ -427,3 +427,33 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+.picker-content {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.delay-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.delay-control input {
+  width: 85px;
+  padding: 6px;
+  border: 1px solid #777;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+}
+.preview-actions {
+  align-self: flex-end;
+}
+.preview-actions button {
+  align-self: auto;
+}
+.preview progress {
+  width: 100%;
+  accent-color: #5b5ce2;
+}

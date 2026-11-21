@@ -101,6 +101,7 @@ export function buildManifest(target: ManifestTarget) {
     icons,
     permissions: [
       "storage",
+      "alarms",
       "scripting",
       "activeTab",
       "tabs",

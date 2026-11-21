@@ -23,6 +23,11 @@ import { getShouldUseTagSearch, getTags } from "../../@/lib/actions/tags";
 import "../Popup/index.css";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
+import {
+  DEFAULT_SIMULATION_DELAY_SECONDS,
+  SIMULATION_STORAGE_KEY,
+} from "../../@/lib/batchSimulation";
+import type { SimulationState } from "../../@/lib/batchSimulation";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -63,6 +68,11 @@ export function Picker() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [showPreview, setShowPreview] = useState(false);
+  const [simulation, setSimulation] = useState<SimulationState>();
+  const [simulationChecked, setSimulationChecked] = useState(false);
+  const [delay, setDelay] = useState(DEFAULT_SIMULATION_DELAY_SECONDS);
+  const [simulationError, setSimulationError] = useState("");
+  const [simulationPending, setSimulationPending] = useState(false);
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState("");
@@ -135,6 +145,40 @@ export function Picker() {
     return () => preference.removeEventListener("change", applyTheme);
   }, [theme]);
   useEffect(() => {
+    const browser = getBrowser();
+    let active = true;
+    let updated = false;
+    const onChanged = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      area: string
+    ) => {
+      if (area !== "session" || !(SIMULATION_STORAGE_KEY in changes)) return;
+      updated = true;
+      setSimulation(
+        changes[SIMULATION_STORAGE_KEY].newValue as SimulationState | undefined
+      );
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    void browser.storage.session
+      .get(SIMULATION_STORAGE_KEY)
+      .then((result) => {
+        if (active && !updated)
+          setSimulation(
+            result[SIMULATION_STORAGE_KEY] as SimulationState | undefined
+          );
+      })
+      .catch(() => {
+        if (active) setSimulationError("Could not read simulation progress.");
+      })
+      .finally(() => {
+        if (active) setSimulationChecked(true);
+      });
+    return () => {
+      active = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, []);
+  useEffect(() => {
     const key = new URLSearchParams(location.search).get("key");
     if (!key) {
       setError("The tab selection could not be found.");
@@ -195,269 +239,285 @@ export function Picker() {
     data.tabs.length > 0 && data.tabs.every((tab) => selected.has(tab.id));
   return (
     <div className="app">
-      <header>
-        <div className="heading">
-          <div>
-            <div className="brand-row">
-              <button
-                className="theme-toggle"
-                type="button"
-                title={`Theme: ${themeLabels[theme]}. Switch to ${
-                  themeLabels[nextTheme[theme]]
-                }`}
-                aria-label={`Theme: ${themeLabels[theme]}. Switch to ${
-                  themeLabels[nextTheme[theme]]
-                }`}
-                onClick={() => setTheme(nextTheme[theme])}
-              >
-                {theme === "system" ? (
-                  <Monitor size={16} />
-                ) : theme === "light" ? (
-                  <Sun size={16} />
-                ) : (
-                  <Moon size={16} />
-                )}
-              </button>
-              <p className="eyebrow">LINKWARDEN</p>
-            </div>
-            <h1>Choose tabs</h1>
-          </div>
-          <span className="count">{selected.size} selected</span>
-        </div>
-        <input
-          className="search"
-          type="search"
-          placeholder="Search tabs, URLs or groups"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-        />
-        <Form {...form}>
-          <div className="metadata-fields">
-            <FormField
-              control={form.control}
-              name="collection"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Collection</FormLabel>
-                  <CollectionInput
-                    value={field.value}
-                    onChange={field.onChange}
-                    collections={collectionsQuery.data}
-                    isLoading={configured && collectionsQuery.isLoading}
-                    open={collectionOpen}
-                    onOpenChange={setCollectionOpen}
-                    fullScreen={false}
-                  />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="tags"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Tags</FormLabel>
-                  <TagInput
-                    value={field.value}
-                    onChange={field.onChange}
-                    tags={
-                      tagQuery.data?.pages.flatMap((page) => page.tags) ?? []
-                    }
-                    hasNextPage={tagQuery.hasNextPage}
-                    isFetchingNextPage={tagQuery.isFetchingNextPage}
-                    onSearchChange={setTagSearch}
-                    onReachEnd={() => {
-                      if (tagQuery.hasNextPage && !tagQuery.isFetchingNextPage)
-                        void tagQuery.fetchNextPage();
-                    }}
-                  />
-                </FormItem>
-              )}
-            />
-          </div>
-        </Form>
-        {config && !configured && (
-          <p className="metadata-status">
-            Configure your Linkwarden server in the extension settings to load
-            collections and tags.
-          </p>
-        )}
-        {(collectionsQuery.isError || tagQuery.isError) && (
-          <p className="metadata-status" role="alert">
-            Could not load collections or tags from Linkwarden. Check the
-            extension settings and connection.
-          </p>
-        )}
-        <div className="actions">
-          <label>
-            <input
-              type="checkbox"
-              checked={selectAll}
-              onChange={(event) =>
-                toggle(
-                  data.tabs.map((tab) => tab.id),
-                  event.target.checked
-                )
-              }
-            />{" "}
-            Select all tabs in all windows
-          </label>
-          <div className="action-buttons">
-            <button
-              type="button"
-              onClick={() =>
-                setSelected(
-                  new Set(
-                    data.tabs
-                      .filter((tab) => !selected.has(tab.id))
-                      .map((tab) => tab.id)
-                  )
-                )
-              }
-            >
-              Reverse selection
-            </button>
-            <button type="button" onClick={() => setSelected(new Set())}>
-              Clear selection
-            </button>
-          </div>
-        </div>
-      </header>
-      <main className="windows">
-        <section className="selected-summary" aria-label="Tabs to send">
-          <h2>
-            Tabs to send <span>{selectedTabs.length}</span>
-          </h2>
-          {selectedTabs.length === 0 ? (
-            <p>No tabs selected.</p>
-          ) : (
-            <div className="summary-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tab</th>
-                    <th>Group</th>
-                    <th>Window</th>
-                    <th>URL</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedTabs.map((tab) => {
-                    const group = data.groups.find(
-                      (item) =>
-                        item.id === tab.groupId &&
-                        item.windowId === tab.windowId
-                    );
-                    return (
-                      <tr key={tab.id}>
-                        <td>
-                          <label className="summary-tab">
-                            <input
-                              type="checkbox"
-                              checked
-                              onChange={() => toggle([tab.id], false)}
-                            />
-                            <span>
-                              {tab.title || tab.url || "Untitled tab"}
-                            </span>
-                          </label>
-                        </td>
-                        <td>
-                          {group ? (
-                            <span className="summary-group">
-                              <span className={`color color-${group.color}`} />
-                              {group.title || "Unnamed group"}
-                            </span>
-                          ) : (
-                            "Ungrouped"
-                          )}
-                        </td>
-                        <td>Window {windows.indexOf(tab.windowId) + 1}</td>
-                        <td className="summary-url">{tab.url}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-        {windows.map((windowId, index) => {
-          const windowTabs = data.tabs.filter(
-            (tab) => tab.windowId === windowId
-          );
-          const visible = windowTabs.filter(visibleTab);
-          if (!visible.length) return null;
-          const groups = data.groups.filter(
-            (group) => group.windowId === windowId
-          );
-          const groupIds = new Set(groups.map((group) => group.id));
-          const ungrouped = visible.filter((tab) => !groupIds.has(tab.groupId));
-          return (
-            <section className="window" key={windowId}>
-              <div className="window-heading">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={windowTabs.every((tab) => selected.has(tab.id))}
-                    onChange={(event) =>
-                      toggle(
-                        windowTabs.map((tab) => tab.id),
-                        event.target.checked
-                      )
-                    }
-                  />{" "}
-                  <strong>Window {index + 1}</strong>
-                  {windowId === data.sourceWindowId && (
-                    <span className="source">Current window</span>
+      <fieldset
+        className="picker-content"
+        disabled={
+          !simulationChecked ||
+          simulationPending ||
+          simulation?.status === "running"
+        }
+      >
+        <header>
+          <div className="heading">
+            <div>
+              <div className="brand-row">
+                <button
+                  className="theme-toggle"
+                  type="button"
+                  title={`Theme: ${themeLabels[theme]}. Switch to ${
+                    themeLabels[nextTheme[theme]]
+                  }`}
+                  aria-label={`Theme: ${themeLabels[theme]}. Switch to ${
+                    themeLabels[nextTheme[theme]]
+                  }`}
+                  onClick={() => setTheme(nextTheme[theme])}
+                >
+                  {theme === "system" ? (
+                    <Monitor size={16} />
+                  ) : theme === "light" ? (
+                    <Sun size={16} />
+                  ) : (
+                    <Moon size={16} />
                   )}
-                </label>
-                <span>{windowTabs.length} tabs</span>
+                </button>
+                <p className="eyebrow">LINKWARDEN</p>
               </div>
-              {groups.map((group) => {
-                const members = windowTabs.filter(
-                  (tab) => tab.groupId === group.id
-                );
-                const shown = members.filter(visibleTab);
-                if (!shown.length) return null;
-                return (
-                  <div className="group" key={group.id}>
-                    <label className="group-heading">
-                      <input
-                        type="checkbox"
-                        checked={
-                          members.length > 0 &&
-                          members.every((tab) => selected.has(tab.id))
-                        }
-                        onChange={(event) =>
-                          toggle(
-                            members.map((tab) => tab.id),
-                            event.target.checked
-                          )
-                        }
-                      />
-                      <span className={`color color-${group.color}`} />
-                      <strong>{group.title || "Unnamed group"}</strong>
-                      <span>{members.length} tabs</span>
-                    </label>
-                    {shown.map(row)}
-                  </div>
-                );
-              })}
-              {ungrouped.length > 0 && (
-                <div className="group">
-                  <div className="ungrouped">Ungrouped tabs</div>
-                  {ungrouped.map(row)}
+              <h1>Choose tabs</h1>
+            </div>
+            <span className="count">{selected.size} selected</span>
+          </div>
+          <input
+            className="search"
+            type="search"
+            placeholder="Search tabs, URLs or groups"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+          <Form {...form}>
+            <div className="metadata-fields">
+              <FormField
+                control={form.control}
+                name="collection"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Collection</FormLabel>
+                    <CollectionInput
+                      value={field.value}
+                      onChange={field.onChange}
+                      collections={collectionsQuery.data}
+                      isLoading={configured && collectionsQuery.isLoading}
+                      open={collectionOpen}
+                      onOpenChange={setCollectionOpen}
+                      fullScreen={false}
+                    />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="tags"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Tags</FormLabel>
+                    <TagInput
+                      value={field.value}
+                      onChange={field.onChange}
+                      tags={
+                        tagQuery.data?.pages.flatMap((page) => page.tags) ?? []
+                      }
+                      hasNextPage={tagQuery.hasNextPage}
+                      isFetchingNextPage={tagQuery.isFetchingNextPage}
+                      onSearchChange={setTagSearch}
+                      onReachEnd={() => {
+                        if (
+                          tagQuery.hasNextPage &&
+                          !tagQuery.isFetchingNextPage
+                        )
+                          void tagQuery.fetchNextPage();
+                      }}
+                    />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </Form>
+          {config && !configured && (
+            <p className="metadata-status">
+              Configure your Linkwarden server in the extension settings to load
+              collections and tags.
+            </p>
+          )}
+          {(collectionsQuery.isError || tagQuery.isError) && (
+            <p className="metadata-status" role="alert">
+              Could not load collections or tags from Linkwarden. Check the
+              extension settings and connection.
+            </p>
+          )}
+          <div className="actions">
+            <label>
+              <input
+                type="checkbox"
+                checked={selectAll}
+                onChange={(event) =>
+                  toggle(
+                    data.tabs.map((tab) => tab.id),
+                    event.target.checked
+                  )
+                }
+              />{" "}
+              Select all tabs in all windows
+            </label>
+            <div className="action-buttons">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelected(
+                    new Set(
+                      data.tabs
+                        .filter((tab) => !selected.has(tab.id))
+                        .map((tab) => tab.id)
+                    )
+                  )
+                }
+              >
+                Reverse selection
+              </button>
+              <button type="button" onClick={() => setSelected(new Set())}>
+                Clear selection
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="windows">
+          <section className="selected-summary" aria-label="Tabs to send">
+            <h2>
+              Tabs to send <span>{selectedTabs.length}</span>
+            </h2>
+            {selectedTabs.length === 0 ? (
+              <p>No tabs selected.</p>
+            ) : (
+              <div className="summary-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tab</th>
+                      <th>Group</th>
+                      <th>Window</th>
+                      <th>URL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedTabs.map((tab) => {
+                      const group = data.groups.find(
+                        (item) =>
+                          item.id === tab.groupId &&
+                          item.windowId === tab.windowId
+                      );
+                      return (
+                        <tr key={tab.id}>
+                          <td>
+                            <label className="summary-tab">
+                              <input
+                                type="checkbox"
+                                checked
+                                onChange={() => toggle([tab.id], false)}
+                              />
+                              <span>
+                                {tab.title || tab.url || "Untitled tab"}
+                              </span>
+                            </label>
+                          </td>
+                          <td>
+                            {group ? (
+                              <span className="summary-group">
+                                <span
+                                  className={`color color-${group.color}`}
+                                />
+                                {group.title || "Unnamed group"}
+                              </span>
+                            ) : (
+                              "Ungrouped"
+                            )}
+                          </td>
+                          <td>Window {windows.indexOf(tab.windowId) + 1}</td>
+                          <td className="summary-url">{tab.url}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          {windows.map((windowId, index) => {
+            const windowTabs = data.tabs.filter(
+              (tab) => tab.windowId === windowId
+            );
+            const visible = windowTabs.filter(visibleTab);
+            if (!visible.length) return null;
+            const groups = data.groups.filter(
+              (group) => group.windowId === windowId
+            );
+            const groupIds = new Set(groups.map((group) => group.id));
+            const ungrouped = visible.filter(
+              (tab) => !groupIds.has(tab.groupId)
+            );
+            return (
+              <section className="window" key={windowId}>
+                <div className="window-heading">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={windowTabs.every((tab) => selected.has(tab.id))}
+                      onChange={(event) =>
+                        toggle(
+                          windowTabs.map((tab) => tab.id),
+                          event.target.checked
+                        )
+                      }
+                    />{" "}
+                    <strong>Window {index + 1}</strong>
+                    {windowId === data.sourceWindowId && (
+                      <span className="source">Current window</span>
+                    )}
+                  </label>
+                  <span>{windowTabs.length} tabs</span>
                 </div>
-              )}
-            </section>
-          );
-        })}
-        {data.tabs.length === 0 && <p>No tabs available.</p>}
-        {data.tabs.length > 0 && !data.tabs.some(visibleTab) && (
-          <p>No tabs match your search.</p>
-        )}
-      </main>
+                {groups.map((group) => {
+                  const members = windowTabs.filter(
+                    (tab) => tab.groupId === group.id
+                  );
+                  const shown = members.filter(visibleTab);
+                  if (!shown.length) return null;
+                  return (
+                    <div className="group" key={group.id}>
+                      <label className="group-heading">
+                        <input
+                          type="checkbox"
+                          checked={
+                            members.length > 0 &&
+                            members.every((tab) => selected.has(tab.id))
+                          }
+                          onChange={(event) =>
+                            toggle(
+                              members.map((tab) => tab.id),
+                              event.target.checked
+                            )
+                          }
+                        />
+                        <span className={`color color-${group.color}`} />
+                        <strong>{group.title || "Unnamed group"}</strong>
+                        <span>{members.length} tabs</span>
+                      </label>
+                      {shown.map(row)}
+                    </div>
+                  );
+                })}
+                {ungrouped.length > 0 && (
+                  <div className="group">
+                    <div className="ungrouped">Ungrouped tabs</div>
+                    {ungrouped.map(row)}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+          {data.tabs.length === 0 && <p>No tabs available.</p>}
+          {data.tabs.length > 0 && !data.tabs.some(visibleTab) && (
+            <p>No tabs match your search.</p>
+          )}
+        </main>
+      </fieldset>
       <footer>
         <span>
           {selected.size} of {data.tabs.length} tabs selected
@@ -469,7 +529,12 @@ export function Picker() {
           <button
             className="primary"
             type="button"
-            disabled={selectedTabs.length === 0}
+            disabled={
+              selectedTabs.length === 0 ||
+              !simulationChecked ||
+              simulationPending ||
+              simulation?.status === "running"
+            }
             onClick={() => setShowPreview(true)}
           >
             Send to Linkwarden
@@ -505,9 +570,134 @@ export function Picker() {
                 </div>
               ))}
             </div>
-            <button type="button" onClick={() => setShowPreview(false)}>
-              Back to selection
-            </button>
+            <label className="delay-control">
+              Delay between items (seconds)
+              <input
+                type="number"
+                min="0.1"
+                step="0.1"
+                value={delay}
+                onChange={(event) => setDelay(event.target.valueAsNumber)}
+              />
+            </label>
+            {simulationError && <p role="alert">{simulationError}</p>}
+            <div className="action-buttons preview-actions">
+              <button type="button" onClick={() => setShowPreview(false)}>
+                Back to selection
+              </button>
+              <button
+                className="primary"
+                type="button"
+                disabled={
+                  simulationPending || !Number.isFinite(delay) || delay <= 0
+                }
+                onClick={() => {
+                  setSimulationPending(true);
+                  setSimulationError("");
+                  const request = {
+                    items: selectedTabs.map((tab) => ({
+                      title: tab.title || "Untitled tab",
+                      url: bookmarkableUrl(tab.url)!,
+                    })),
+                    collection,
+                    tags,
+                    server: config?.baseUrl || "",
+                    delaySeconds: delay,
+                  };
+                  void getBrowser()
+                    .runtime.sendMessage({ type: "simulation-start", request })
+                    .then((result) => {
+                      if (!result?.ok) {
+                        setSimulationError(
+                          result?.error || "Could not start simulation."
+                        );
+                        return;
+                      }
+                      setShowPreview(false);
+                    })
+                    .catch(() =>
+                      setSimulationError("Could not start simulation.")
+                    )
+                    .finally(() => setSimulationPending(false));
+                }}
+              >
+                Start simulated transfer
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {simulation && !showPreview && (
+        <div className="overlay">
+          <section
+            className="preview"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="simulation-title"
+          >
+            <h2 id="simulation-title">
+              {simulation.status === "running"
+                ? "Simulated transfer in progress"
+                : simulation.status === "complete"
+                  ? "Simulation complete"
+                  : "Simulation stopped"}
+            </h2>
+            <p>Simulation only - no links have been sent.</p>
+            <p>
+              {simulation.processed} of {simulation.items.length} items
+              processed
+            </p>
+            <progress
+              max={simulation.items.length}
+              value={simulation.processed}
+            />
+            <p>
+              <strong>Collection:</strong> {simulation.collection.name}{" "}
+              <strong>Tags:</strong>{" "}
+              {simulation.tags.map((tag) => tag.name).join(", ") || "None"}
+            </p>
+            {simulation.error && <p role="alert">{simulation.error}</p>}
+            <div className="preview-list">
+              {simulation.items.map((item, index) => (
+                <div className="preview-row" key={`${index}-${item.url}`}>
+                  <strong>{item.title}</strong>
+                  <span>{item.url}</span>
+                  <span>
+                    {index < simulation.processed ? "Simulated" : "Waiting"}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="action-buttons preview-actions">
+              <button type="button" onClick={() => window.close()}>
+                Close window
+              </button>
+              {simulation.status !== "running" && (
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={simulationPending}
+                  onClick={() => {
+                    setSimulationPending(true);
+                    void getBrowser()
+                      .runtime.sendMessage({ type: "simulation-clear" })
+                      .then((result) => {
+                        if (!result?.ok)
+                          setSimulationError(
+                            result?.error || "Could not clear simulation."
+                          );
+                      })
+                      .catch(() =>
+                        setSimulationError("Could not clear simulation.")
+                      )
+                      .finally(() => setSimulationPending(false));
+                  }}
+                >
+                  New selection
+                </button>
+              )}
+            </div>
+            {simulationError && <p role="alert">{simulationError}</p>}
           </section>
         </div>
       )}

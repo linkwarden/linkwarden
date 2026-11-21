@@ -1,3 +1,4 @@
+import { registerBatchSimulation } from "./batchSimulation";
 import { registerTabMenu } from "./tabMenu";
 import {
   getBrowser,
@@ -36,6 +37,7 @@ type OnInputEnteredDisposition = `${chrome.omnibox.OnInputEnteredDisposition}`;
 const browser = getBrowser();
 
 registerTabMenu(browser);
+registerBatchSimulation(browser);
 
 // This is the main functions that will be called when a bookmark is created, update or deleted
 // Won't work with axios xhr or something not supported by the browser
