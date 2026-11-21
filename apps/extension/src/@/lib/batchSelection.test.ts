@@ -16,6 +16,7 @@ describe("selection after a batch", () => {
   ) as CollectedTab[];
   const batch: BatchState = {
     id: "batch",
+    pickerId: "sender",
     status: "failed",
     results: [{ status: "saved" }],
     inFlight: 1,
@@ -26,17 +27,23 @@ describe("selection after a batch", () => {
     server: "https://server",
     credentialFingerprint: "hash",
   };
-  it("leaves a new picker's selection untouched", () => {
-    expect(
-      selectionAfterBatch({ ...batch, status: "complete" }, tabs, false)
-    ).toBeUndefined();
-  });
+  it.each(["complete", "failed"] as const)(
+    "leaves an observing picker's selection untouched when the batch is %s",
+    (status) => {
+      expect(
+        selectionAfterBatch({ ...batch, status: "running" }, tabs, "observer")
+      ).toBeUndefined();
+      expect(
+        selectionAfterBatch({ ...batch, status }, tabs, "observer")
+      ).toBeUndefined();
+    }
+  );
   it("selects only items never attempted after an interrupted request", () => {
-    expect([...selectionAfterBatch(batch, tabs, true)!]).toEqual([3]);
+    expect([...selectionAfterBatch(batch, tabs, "sender")!]).toEqual([3]);
   });
   it("clears the submitted selection after completion", () => {
     expect([
-      ...selectionAfterBatch({ ...batch, status: "complete" }, tabs, true)!,
+      ...selectionAfterBatch({ ...batch, status: "complete" }, tabs, "sender")!,
     ]).toEqual([]);
   });
 });

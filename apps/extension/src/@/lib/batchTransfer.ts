@@ -9,6 +9,7 @@ export type BatchItem = {
   windowLabel?: string;
 };
 export type BatchRequest = {
+  pickerId: string;
   items: BatchItem[];
   collection: { name: string; id?: number; ownerId?: number };
   tags: { name: string; id?: number }[];
@@ -27,6 +28,12 @@ export type BatchState = BatchRequest & {
   scheduledAt: number;
   error?: string;
 };
+
+/** A stopped batch can retain the index of a request whose outcome is unknown. */
+export function interruptedBatchItem(batch: BatchState): BatchItem | undefined {
+  if (batch.status === "failed" && batch.inFlight !== undefined)
+    return batch.items[batch.inFlight];
+}
 
 export async function fingerprintCredential(apiKey: string): Promise<string> {
   const bytes = new TextEncoder().encode(apiKey);

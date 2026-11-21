@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BATCH_STORAGE_KEY,
   fingerprintCredential,
+  interruptedBatchItem,
+  type BatchState,
 } from "../../@/lib/batchTransfer";
 import { registerBatchTransfer } from "./batchTransfer";
 import { getConfig } from "../../@/lib/config";
@@ -28,7 +30,7 @@ describe("background batch transfer", () => {
       respond: (value: unknown) => void
     ) => void;
     let onAlarm!: (alarm: { name: string }) => Promise<void>;
-    let state: Record<string, unknown> | undefined;
+    let state: BatchState | undefined;
     const create = vi.fn().mockResolvedValue(undefined);
     const browser = {
       runtime: {
@@ -40,6 +42,7 @@ describe("background batch transfer", () => {
       },
       alarms: {
         create,
+        get: vi.fn().mockResolvedValue(undefined),
         clear: vi.fn().mockResolvedValue(true),
         onAlarm: {
           addListener: (fn: typeof onAlarm) => {
@@ -51,7 +54,7 @@ describe("background batch transfer", () => {
         session: {
           get: vi.fn(async () => ({ [BATCH_STORAGE_KEY]: state })),
           set: vi.fn(async (value: Record<string, unknown>) => {
-            state = value[BATCH_STORAGE_KEY] as Record<string, unknown>;
+            state = value[BATCH_STORAGE_KEY] as BatchState;
           }),
           remove: vi.fn(async () => {
             state = undefined;
@@ -61,6 +64,7 @@ describe("background batch transfer", () => {
     } as unknown as typeof chrome;
     registerBatchTransfer(browser);
     const request = {
+      pickerId: "sender",
       items: [
         { title: "One", url: "https://one.test" },
         { title: "Two", url: "https://two.test" },
@@ -124,6 +128,16 @@ describe("background batch transfer", () => {
     });
     await onAlarm({ name: create.mock.calls.at(-1)![0] as string });
     expect(state).toMatchObject({ status: "failed", results: [] });
+    expect(postLinkFetch).toHaveBeenCalledTimes(4);
+    expect(await send({ type: "batch-clear" })).toEqual({ ok: true });
+
+    expect(await send({ type: "batch-start", request })).toEqual({ ok: true });
+    state!.results = [{ status: "saved" }];
+    state!.inFlight = 1;
+    state!.scheduledAt = Date.now() - 5_001;
+    expect(await send({ type: "batch-check" })).toEqual({ ok: true });
+    expect(state).toMatchObject({ pickerId: "sender", status: "failed" });
+    expect(interruptedBatchItem(state!)).toEqual(request.items[1]);
     expect(postLinkFetch).toHaveBeenCalledTimes(4);
     expect(await send({ type: "batch-clear" })).toEqual({ ok: true });
 

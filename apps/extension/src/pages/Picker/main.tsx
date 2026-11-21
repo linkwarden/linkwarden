@@ -26,10 +26,10 @@ import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 import {
   BATCH_STORAGE_KEY,
   fingerprintCredential,
+  interruptedBatchItem,
+  type BatchState,
 } from "../../@/lib/batchTransfer";
-import type { BatchState } from "../../@/lib/batchTransfer";
-import { deduplicationKey } from "../../@/lib/tabCollector";
-import { selectionAfterBatch } from "../../@/lib/batchSelection";
+import { selectionAfterBatch, unsentTabIds } from "../../@/lib/batchSelection";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -132,7 +132,7 @@ export function Picker() {
   const [batchError, setBatchError] = useState("");
   const [batchPending, setBatchPending] = useState(false);
   const [clearedBatchId, setClearedBatchId] = useState<string>();
-  const observedBatches = useRef(new Set<string>());
+  const [pickerId] = useState(() => crypto.randomUUID());
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState("");
@@ -214,11 +214,7 @@ export function Picker() {
     ) => {
       if (area !== "session" || !(BATCH_STORAGE_KEY in changes)) return;
       updated = true;
-      const next = changes[BATCH_STORAGE_KEY].newValue as
-        | BatchState
-        | undefined;
-      if (next?.status === "running") observedBatches.current.add(next.id);
-      setBatch(next);
+      setBatch(changes[BATCH_STORAGE_KEY].newValue as BatchState | undefined);
     };
     browser.storage.onChanged.addListener(onChanged);
     void browser.runtime
@@ -227,11 +223,8 @@ export function Picker() {
     void browser.storage.session
       .get(BATCH_STORAGE_KEY)
       .then((result) => {
-        if (active && !updated) {
-          const next = result[BATCH_STORAGE_KEY] as BatchState | undefined;
-          if (next?.status === "running") observedBatches.current.add(next.id);
-          setBatch(next);
-        }
+        if (active && !updated)
+          setBatch(result[BATCH_STORAGE_KEY] as BatchState | undefined);
       })
       .catch(() => {
         if (active) setBatchError("Could not read batch progress.");
@@ -267,16 +260,12 @@ export function Picker() {
   }, []);
   useEffect(() => {
     if (!data || !batch || batch.id === clearedBatchId) return;
-    const next = selectionAfterBatch(
-      batch,
-      data.tabs,
-      observedBatches.current.has(batch.id)
-    );
+    const next = selectionAfterBatch(batch, data.tabs, pickerId);
     if (next) {
       setSelected(next);
       setClearedBatchId(batch.id);
     }
-  }, [data, batch, clearedBatchId, batchPending]);
+  }, [data, batch, clearedBatchId, pickerId]);
   const toggle = (ids: number[], checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -403,6 +392,9 @@ export function Picker() {
       </div>
     );
   }
+  const uncertainItem = batch && interruptedBatchItem(batch);
+  const unsentIds =
+    batch?.status === "failed" && unsentTabIds(batch, data.tabs);
   return (
     <div className="app">
       <fieldset
@@ -631,23 +623,53 @@ export function Picker() {
             const windowTabs = data.tabs.filter((tab) =>
               inWindow(tab, windowId)
             );
-            const visible = windowTabs.filter(visibleTab);
-            if (!visible.length) return null;
             const groups = data.groups.filter(
               (group) => group.windowId === windowId
             );
+            const groupSections = groups.flatMap((group) => {
+              const members = windowTabs.filter((tab) =>
+                inGroup(tab, windowId, group.id)
+              );
+              const ownsRow = (tab: CollectedTab) =>
+                tab.windowId === windowId && tab.groupId === group.id;
+              const showGroup = !search || groupMatches(group);
+              const shown = showGroup
+                ? members
+                : members.filter((tab) => ownsRow(tab) && visibleTab(tab));
+              if (!shown.length) return [];
+              const rows = shown.filter(ownsRow);
+              return [
+                {
+                  group,
+                  members,
+                  rows,
+                  hasDuplicates: rows.length < shown.length,
+                },
+              ];
+            });
             const groupIds = new Set(groups.map((group) => group.id));
-            const ungrouped = visible.filter(
-              (tab) => tab.windowId === windowId && !groupIds.has(tab.groupId)
-            );
-            const duplicateUngrouped = visible.some(
+            const ungrouped = windowTabs.filter(
               (tab) =>
-                (tab.windowId !== windowId || tab.groupId !== -1) &&
-                tab.duplicateSources?.some(
-                  (source) =>
-                    source.windowId === windowId && source.groupId === -1
-                )
+                tab.windowId === windowId &&
+                !groupIds.has(tab.groupId) &&
+                visibleTab(tab)
             );
+            const duplicateUngrouped =
+              !search &&
+              windowTabs.some(
+                (tab) =>
+                  (tab.windowId !== windowId || tab.groupId !== -1) &&
+                  tab.duplicateSources?.some(
+                    (source) =>
+                      source.windowId === windowId && source.groupId === -1
+                  )
+              );
+            if (
+              !groupSections.length &&
+              !ungrouped.length &&
+              !duplicateUngrouped
+            )
+              return null;
             return (
               <section className="window" key={windowId}>
                 <div className="window-heading">
@@ -669,13 +691,8 @@ export function Picker() {
                   </label>
                   <span>{windowTabs.length} tabs</span>
                 </div>
-                {groups.map((group) => {
-                  const members = windowTabs.filter((tab) =>
-                    inGroup(tab, windowId, group.id)
-                  );
-                  const shown = members.filter(visibleTab);
-                  if (!shown.length) return null;
-                  return (
+                {groupSections.map(
+                  ({ group, members, rows, hasDuplicates }) => (
                     <div className="group" key={group.id}>
                       <label className="group-heading">
                         <input
@@ -695,25 +712,16 @@ export function Picker() {
                         <strong>{group.title || "Unnamed group"}</strong>
                         <span>{members.length} tabs</span>
                       </label>
-                      {shown
-                        .filter(
-                          (tab) =>
-                            tab.windowId === windowId &&
-                            tab.groupId === group.id
-                        )
-                        .map(row)}
-                      {shown.some(
-                        (tab) =>
-                          tab.windowId !== windowId || tab.groupId !== group.id
-                      ) && (
+                      {rows.map(row)}
+                      {hasDuplicates && (
                         <p className="duplicate-note">
                           Some duplicate tabs are shown in another group or
                           window.
                         </p>
                       )}
                     </div>
-                  );
-                })}
+                  )
+                )}
                 {(ungrouped.length > 0 || duplicateUngrouped) && (
                   <div className="group">
                     <div className="ungrouped">Ungrouped tabs</div>
@@ -761,6 +769,14 @@ export function Picker() {
               failed.
             </p>
             {batch.error && <p>{batch.error}</p>}
+            {uncertainItem && (
+              <p className="summary-url">
+                <strong>Outcome uncertain</strong>
+                {uncertainItem.title && <>: {uncertainItem.title}</>}
+                <br />
+                {uncertainItem.url}
+              </p>
+            )}
             {batch.results.some((result) => result.status !== "saved") && (
               <details>
                 <summary>Skipped and failed links</summary>
@@ -780,35 +796,15 @@ export function Picker() {
               </details>
             )}
           </div>
-          {batch.status === "failed" &&
-            batch.items.length >
-              batch.results.length + (batch.inFlight === undefined ? 0 : 1) && (
-              <button
-                type="button"
-                onClick={() => {
-                  const firstUnsent =
-                    batch.results.length +
-                    (batch.inFlight === undefined ? 0 : 1);
-                  const urls = new Set(
-                    batch.items
-                      .slice(firstUnsent)
-                      .map((item) => deduplicationKey(item.url))
-                  );
-                  setSelected(
-                    new Set(
-                      data.tabs
-                        .filter((tab) => {
-                          const key = deduplicationKey(tab.url);
-                          return key !== null && urls.has(key);
-                        })
-                        .map((tab) => tab.id)
-                    )
-                  );
-                }}
-              >
-                Select unsent tabs
-              </button>
-            )}
+          {unsentIds && unsentIds.size > 0 && (
+            <button
+              type="button"
+              disabled={batchPending}
+              onClick={() => setSelected(unsentIds)}
+            >
+              Select unsent tabs
+            </button>
+          )}
           <button
             type="button"
             disabled={batchPending}
@@ -860,6 +856,7 @@ export function Picker() {
               setBatchPending(true);
               setBatchError("");
               const request = {
+                pickerId,
                 items: selectedTabs.map((tab) => {
                   const group = data.groups.find(
                     (item) =>
@@ -889,8 +886,6 @@ export function Picker() {
                 .then((result) => {
                   if (!result?.ok)
                     setBatchError(result?.error || "Could not start transfer.");
-                  else if (result.batchId)
-                    observedBatches.current.add(result.batchId);
                 })
                 .catch(() => setBatchError("Could not start transfer."))
                 .finally(() => setBatchPending(false));

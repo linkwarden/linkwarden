@@ -1,17 +1,23 @@
-import type { BatchState } from "./batchTransfer";
+import { interruptedBatchItem, type BatchState } from "./batchTransfer";
 import { deduplicationKey } from "./tabCollector";
 import type { CollectedTab } from "./tabCollector";
 
-/** Preserve a fresh picker's selection; select only known-unsent items for an observed stopped batch. */
+/** Only the picker that submitted a batch updates its selection automatically. */
 export function selectionAfterBatch(
   batch: BatchState,
   tabs: CollectedTab[],
-  observed: boolean
+  pickerId: string
 ): Set<number> | undefined {
-  if (!observed || batch.status === "running") return undefined;
-  if (batch.status === "complete") return new Set();
+  if (batch.pickerId !== pickerId || batch.status === "running") return;
+  return batch.status === "complete" ? new Set() : unsentTabIds(batch, tabs);
+}
+
+export function unsentTabIds(
+  batch: BatchState,
+  tabs: CollectedTab[]
+): Set<number> {
   const firstUnsent =
-    batch.results.length + (batch.inFlight === undefined ? 0 : 1);
+    batch.results.length + (interruptedBatchItem(batch) ? 1 : 0);
   const urls = new Set(
     batch.items.slice(firstUnsent).map((item) => deduplicationKey(item.url))
   );

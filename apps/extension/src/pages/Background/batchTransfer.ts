@@ -106,7 +106,7 @@ export function registerBatchTransfer(browser: typeof chrome) {
       };
       await write(state);
       await schedule(state);
-      return { ok: true, batchId: state.id };
+      return { ok: true };
     }).then(sendResponse, (error: unknown) =>
       sendResponse({
         ok: false,
