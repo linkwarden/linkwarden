@@ -14,6 +14,7 @@ type Props = {
   isFetchingNextPage?: boolean;
   onReachEnd?: () => void;
   onSearchChange?: (value: string) => void;
+  keepOpenOnSelect?: boolean;
 };
 
 export default function TagInput({
@@ -24,6 +25,7 @@ export default function TagInput({
   isFetchingNextPage,
   onReachEnd,
   onSearchChange,
+  keepOpenOnSelect = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -44,7 +46,7 @@ export default function TagInput({
       onChange([...value, tag]);
     }
 
-    setOpen(false);
+    if (!keepOpenOnSelect) setOpen(false);
   };
 
   // Enter turns whatever is typed in the search box into a brand new tag.

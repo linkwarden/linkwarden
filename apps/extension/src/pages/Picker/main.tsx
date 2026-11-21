@@ -73,6 +73,7 @@ export function Picker() {
   const [delay, setDelay] = useState(DEFAULT_SIMULATION_DELAY_SECONDS);
   const [simulationError, setSimulationError] = useState("");
   const [simulationPending, setSimulationPending] = useState(false);
+  const [clearedBatchId, setClearedBatchId] = useState<string>();
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState("");
@@ -199,6 +200,16 @@ export function Picker() {
       })
       .catch(() => setError("The tab selection could not be loaded."));
   }, []);
+  useEffect(() => {
+    if (
+      data &&
+      simulation?.status === "complete" &&
+      simulation.id !== clearedBatchId
+    ) {
+      setSelected(new Set());
+      setClearedBatchId(simulation.id);
+    }
+  }, [data, simulation, clearedBatchId]);
   const toggle = (ids: number[], checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -235,17 +246,78 @@ export function Picker() {
       </span>
     </label>
   );
-  const selectAll =
-    data.tabs.length > 0 && data.tabs.every((tab) => selected.has(tab.id));
+  if (simulation?.status === "running") {
+    const total = simulation.items.length;
+    const percentage = Math.round((simulation.processed / total) * 100);
+    return (
+      <div className="app processing-view">
+        <header>
+          <p className="eyebrow">LINKWARDEN</p>
+          <h1>Simulated transfer</h1>
+          <p role="status">
+            {simulation.processed} of {total} processed ({percentage}%)
+          </p>
+          <progress max={total} value={simulation.processed} />
+          <p className="processing-note">
+            Simulation only - no links have been sent.
+          </p>
+        </header>
+        <main className="processing-list">
+          <section className="selected-summary" aria-label="Pending tabs">
+            <h2>
+              Pending tabs <span>{total - simulation.processed}</span>
+            </h2>
+            <div className="processing-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tab</th>
+                    <th>Group</th>
+                    <th>Window</th>
+                    <th>URL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {simulation.items
+                    .slice(simulation.processed)
+                    .map((item, index) => (
+                      <tr key={`${simulation.processed + index}-${item.url}`}>
+                        <td>{item.title}</td>
+                        <td>
+                          {item.groupName ? (
+                            <span className="summary-group">
+                              <span
+                                className={`color color-${item.groupColor}`}
+                              />
+                              {item.groupName}
+                            </span>
+                          ) : (
+                            "Ungrouped"
+                          )}
+                        </td>
+                        <td>{item.windowLabel || "-"}</td>
+                        <td className="summary-url">{item.url}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+        <footer>
+          <span>Collection: {simulation.collection.name}</span>
+          <button type="button" onClick={() => window.close()}>
+            Close window
+          </button>
+        </footer>
+      </div>
+    );
+  }
   return (
     <div className="app">
       <fieldset
         className="picker-content"
-        disabled={
-          !simulationChecked ||
-          simulationPending ||
-          simulation?.status === "running"
-        }
+        disabled={!simulationChecked || simulationPending}
       >
         <header>
           <div className="heading">
@@ -312,6 +384,7 @@ export function Picker() {
                     <TagInput
                       value={field.value}
                       onChange={field.onChange}
+                      keepOpenOnSelect
                       tags={
                         tagQuery.data?.pages.flatMap((page) => page.tags) ?? []
                       }
@@ -344,19 +417,6 @@ export function Picker() {
             </p>
           )}
           <div className="actions">
-            <label>
-              <input
-                type="checkbox"
-                checked={selectAll}
-                onChange={(event) =>
-                  toggle(
-                    data.tabs.map((tab) => tab.id),
-                    event.target.checked
-                  )
-                }
-              />{" "}
-              Select all tabs in all windows
-            </label>
             <div className="action-buttons">
               <button
                 type="button"
@@ -374,6 +434,15 @@ export function Picker() {
               </button>
               <button type="button" onClick={() => setSelected(new Set())}>
                 Clear selection
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelected(new Set(data.tabs.map((tab) => tab.id)))
+                }
+                disabled={data.tabs.length === 0}
+              >
+                Select all tabs in all windows
               </button>
             </div>
           </div>
@@ -518,6 +587,38 @@ export function Picker() {
           )}
         </main>
       </fieldset>
+      {simulation && (
+        <div className="result-notice" role="status">
+          <span>
+            {simulation.status === "complete"
+              ? `Simulation complete: ${simulation.processed} of ${simulation.items.length} items processed.`
+              : `Simulation stopped after ${simulation.processed} of ${
+                  simulation.items.length
+                } items. ${simulation.error || ""}`}{" "}
+            No links were sent.
+          </span>
+          <button
+            type="button"
+            disabled={simulationPending}
+            onClick={() => {
+              setSimulationPending(true);
+              void getBrowser()
+                .runtime.sendMessage({ type: "simulation-clear" })
+                .then((result) => {
+                  if (!result?.ok)
+                    setSimulationError(
+                      result?.error || "Could not clear simulation."
+                    );
+                })
+                .catch(() => setSimulationError("Could not clear simulation."))
+                .finally(() => setSimulationPending(false));
+            }}
+          >
+            Dismiss
+          </button>
+          {simulationError && <span role="alert">{simulationError}</span>}
+        </div>
+      )}
       <footer>
         <span>
           {selected.size} of {data.tabs.length} tabs selected
@@ -532,8 +633,7 @@ export function Picker() {
             disabled={
               selectedTabs.length === 0 ||
               !simulationChecked ||
-              simulationPending ||
-              simulation?.status === "running"
+              simulationPending
             }
             onClick={() => setShowPreview(true)}
           >
@@ -595,10 +695,24 @@ export function Picker() {
                   setSimulationPending(true);
                   setSimulationError("");
                   const request = {
-                    items: selectedTabs.map((tab) => ({
-                      title: tab.title || "Untitled tab",
-                      url: bookmarkableUrl(tab.url)!,
-                    })),
+                    items: selectedTabs.map((tab) => {
+                      const group = data.groups.find(
+                        (item) =>
+                          item.id === tab.groupId &&
+                          item.windowId === tab.windowId
+                      );
+                      return {
+                        title: tab.title || "Untitled tab",
+                        url: bookmarkableUrl(tab.url)!,
+                        groupName: group
+                          ? group.title || "Unnamed group"
+                          : undefined,
+                        groupColor: group?.color,
+                        windowLabel: `Window ${
+                          windows.indexOf(tab.windowId) + 1
+                        }`,
+                      };
+                    }),
                     collection,
                     tags,
                     server: config?.baseUrl || "",
@@ -624,80 +738,6 @@ export function Picker() {
                 Start simulated transfer
               </button>
             </div>
-          </section>
-        </div>
-      )}
-      {simulation && !showPreview && (
-        <div className="overlay">
-          <section
-            className="preview"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="simulation-title"
-          >
-            <h2 id="simulation-title">
-              {simulation.status === "running"
-                ? "Simulated transfer in progress"
-                : simulation.status === "complete"
-                  ? "Simulation complete"
-                  : "Simulation stopped"}
-            </h2>
-            <p>Simulation only - no links have been sent.</p>
-            <p>
-              {simulation.processed} of {simulation.items.length} items
-              processed
-            </p>
-            <progress
-              max={simulation.items.length}
-              value={simulation.processed}
-            />
-            <p>
-              <strong>Collection:</strong> {simulation.collection.name}{" "}
-              <strong>Tags:</strong>{" "}
-              {simulation.tags.map((tag) => tag.name).join(", ") || "None"}
-            </p>
-            {simulation.error && <p role="alert">{simulation.error}</p>}
-            <div className="preview-list">
-              {simulation.items.map((item, index) => (
-                <div className="preview-row" key={`${index}-${item.url}`}>
-                  <strong>{item.title}</strong>
-                  <span>{item.url}</span>
-                  <span>
-                    {index < simulation.processed ? "Simulated" : "Waiting"}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="action-buttons preview-actions">
-              <button type="button" onClick={() => window.close()}>
-                Close window
-              </button>
-              {simulation.status !== "running" && (
-                <button
-                  className="primary"
-                  type="button"
-                  disabled={simulationPending}
-                  onClick={() => {
-                    setSimulationPending(true);
-                    void getBrowser()
-                      .runtime.sendMessage({ type: "simulation-clear" })
-                      .then((result) => {
-                        if (!result?.ok)
-                          setSimulationError(
-                            result?.error || "Could not clear simulation."
-                          );
-                      })
-                      .catch(() =>
-                        setSimulationError("Could not clear simulation.")
-                      )
-                      .finally(() => setSimulationPending(false));
-                  }}
-                >
-                  New selection
-                </button>
-              )}
-            </div>
-            {simulationError && <p role="alert">{simulationError}</p>}
           </section>
         </div>
       )}
