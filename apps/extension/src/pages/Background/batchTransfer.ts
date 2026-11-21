@@ -1,6 +1,7 @@
 import {
   BATCH_ALARM_PREFIX,
   BATCH_STORAGE_KEY,
+  fingerprintCredential,
 } from "../../@/lib/batchTransfer";
 import type {
   BatchRequest,
@@ -88,7 +89,11 @@ export function registerBatchTransfer(browser: typeof chrome) {
         throw new Error(
           "Configure the Linkwarden server and API key in the extension settings first."
         );
-      if (request.server !== config.baseUrl)
+      if (
+        request.server !== config.baseUrl ||
+        request.credentialFingerprint !==
+          (await fingerprintCredential(config.apiKey))
+      )
         throw new Error(
           "The server configuration changed. Reopen the picker and try again."
         );
@@ -101,7 +106,7 @@ export function registerBatchTransfer(browser: typeof chrome) {
       };
       await write(state);
       await schedule(state);
-      return { ok: true };
+      return { ok: true, batchId: state.id };
     }).then(sendResponse, (error: unknown) =>
       sendResponse({
         ok: false,
@@ -135,7 +140,9 @@ export function registerBatchTransfer(browser: typeof chrome) {
         if (
           !config?.baseUrl ||
           !config.apiKey ||
-          config.baseUrl !== current.server
+          config.baseUrl !== current.server ||
+          current.credentialFingerprint !==
+            (await fingerprintCredential(config.apiKey))
         ) {
           await write({
             ...current,

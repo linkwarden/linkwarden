@@ -639,3 +639,19 @@ button:disabled {
 :root[data-theme="dark"] .clear-search:hover {
   background: #303442;
 }
+
+.duplicate-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 7px;
+  color: #7b8495;
+}
+:root[data-theme="dark"] .duplicate-icon {
+  color: #a7aec0;
+}
+
+.duplicate-note {
+  color: #737d91;
+  font-size: 12px;
+  padding: 6px 0;
+}

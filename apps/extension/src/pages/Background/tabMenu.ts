@@ -1,4 +1,8 @@
-import { TabCollector } from "../../@/lib/tabCollector";
+import {
+  deduplicateTabs,
+  mapSelectedTabIds,
+  TabCollector,
+} from "../../@/lib/tabCollector";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
 
 const ids = {
@@ -137,13 +141,13 @@ export function registerTabMenu(browser: typeof chrome) {
           selectedIds = snapshot
             .filter((item) => item.groupId === tab.groupId)
             .map((item) => item.id);
-        selectedIds = selectedIds.filter((id) =>
-          snapshot.some((item) => item.id === id)
-        );
+        const uniqueTabs = deduplicateTabs(snapshot, tab.id!);
+        selectedIds = mapSelectedTabIds(uniqueTabs, selectedIds);
         const key = `tab-picker-${crypto.randomUUID()}`;
         await browser.storage.session.set({
           [key]: {
-            tabs: snapshot,
+            tabs: uniqueTabs,
+            windowIds: [...new Set(snapshot.map((item) => item.windowId))],
             groups,
             selectedIds,
             sourceWindowId: tab.windowId,

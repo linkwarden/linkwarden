@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { TabCollector } from "./tabCollector";
+import {
+  deduplicateTabs,
+  deduplicationKey,
+  mapSelectedTabIds,
+  TabCollector,
+} from "./tabCollector";
 
 function tab(
   id: number,
@@ -86,5 +91,42 @@ describe("TabCollector", () => {
     } as unknown as typeof chrome);
     await collector.getHighlightedTabs(9);
     expect(query).toHaveBeenCalledWith({ windowId: 9, highlighted: true });
+  });
+});
+
+describe("deduplicationKey", () => {
+  it("matches Reader View and trailing-slash variants while preserving queries and fragments", () => {
+    expect(
+      deduplicationKey(
+        "about:reader?url=https%3A%2F%2Fexample.com%2Fpage%2F%3Fx%3D1%23top"
+      )
+    ).toBe(deduplicationKey("https://example.com/page?x=1#top"));
+    expect(deduplicationKey("https://example.com/page?x=2#top")).not.toBe(
+      deduplicationKey("https://example.com/page?x=1#top")
+    );
+    expect(deduplicationKey("file:///tmp/a")).toBeNull();
+  });
+});
+
+describe("deduplicateTabs", () => {
+  it("retains the clicked tab and keeps IDs of every matching URL", () => {
+    const collector = new TabCollector({} as typeof chrome);
+    const first = tab(1, 1, 0, 3);
+    const second = tab(2, 2, 0, 4);
+    first.url = "https://example.com/article/";
+    second.url = "https://example.com/article";
+    const other = tab(3, 1, 1, -1);
+    other.url = "https://example.com/article?different=1";
+    const snapshot = collector.createSnapshot([first, other, second]);
+    const result = deduplicateTabs(snapshot, 2);
+    expect(result.map((item) => item.id)).toEqual([3, 2]);
+    expect(mapSelectedTabIds(result, [1])).toEqual([2]);
+    expect(mapSelectedTabIds(result, [1, 2])).toEqual([2]);
+    expect(result[1]).toMatchObject({
+      duplicate: true,
+      duplicateIds: [1, 2],
+      windowId: 2,
+    });
+    expect(deduplicateTabs(snapshot, 3).map((item) => item.id)).toEqual([1, 3]);
   });
 });

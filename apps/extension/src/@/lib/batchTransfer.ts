@@ -13,6 +13,7 @@ export type BatchRequest = {
   collection: { name: string; id?: number; ownerId?: number };
   tags: { name: string; id?: number }[];
   server: string;
+  credentialFingerprint: string;
 };
 export type BatchResult = {
   status: "saved" | "skipped" | "failed";
@@ -26,3 +27,11 @@ export type BatchState = BatchRequest & {
   scheduledAt: number;
   error?: string;
 };
+
+export async function fingerprintCredential(apiKey: string): Promise<string> {
+  const bytes = new TextEncoder().encode(apiKey);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (value) =>
+    value.toString(16).padStart(2, "0")
+  ).join("");
+}

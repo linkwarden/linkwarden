@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BATCH_STORAGE_KEY } from "../../@/lib/batchTransfer";
+import {
+  BATCH_STORAGE_KEY,
+  fingerprintCredential,
+} from "../../@/lib/batchTransfer";
 import { registerBatchTransfer } from "./batchTransfer";
 import { getConfig } from "../../@/lib/config";
 import { postLinkFetch } from "../../@/lib/actions/links";
@@ -67,6 +70,7 @@ describe("background batch transfer", () => {
       collection: { name: "Test" },
       tags: [{ name: "Research" }],
       server: "https://server.test",
+      credentialFingerprint: await fingerprintCredential("key"),
     };
     const send = (message: unknown) =>
       new Promise<{ ok: boolean; error?: string }>((resolve) =>
@@ -74,7 +78,9 @@ describe("background batch transfer", () => {
           resolve(value as { ok: boolean; error?: string })
         )
       );
-    expect(await send({ type: "batch-start", request })).toEqual({ ok: true });
+    expect(await send({ type: "batch-start", request })).toMatchObject({
+      ok: true,
+    });
     expect((await send({ type: "batch-start", request })).ok).toBe(false);
     vi.mocked(postLinkFetch)
       .mockResolvedValueOnce(new Response("{}", { status: 200 }))
@@ -107,8 +113,24 @@ describe("background batch transfer", () => {
     expect(await send({ type: "batch-clear" })).toEqual({ ok: true });
     expect(state).toBeUndefined();
 
+    expect(await send({ type: "batch-start", request })).toMatchObject({
+      ok: true,
+    });
+    vi.mocked(getConfig).mockResolvedValueOnce({
+      baseUrl: "https://server.test",
+      apiKey: "other-key",
+      defaultCollection: "Unorganized",
+      syncBookmarks: false,
+    });
+    await onAlarm({ name: create.mock.calls.at(-1)![0] as string });
+    expect(state).toMatchObject({ status: "failed", results: [] });
+    expect(postLinkFetch).toHaveBeenCalledTimes(4);
+    expect(await send({ type: "batch-clear" })).toEqual({ ok: true });
+
     // An interrupted in-flight request has an uncertain server outcome and is never retried.
-    expect(await send({ type: "batch-start", request })).toEqual({ ok: true });
+    expect(await send({ type: "batch-start", request })).toMatchObject({
+      ok: true,
+    });
     state!.inFlight = 0;
     const watchdog = create.mock.calls.at(-1)![0] as string;
     await onAlarm({ name: watchdog });

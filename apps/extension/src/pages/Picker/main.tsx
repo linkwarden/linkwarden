@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CircleHelp, Monitor, Sun, Moon, X } from "lucide-react";
+import { CircleHelp, Copy, Monitor, Sun, Moon, X } from "lucide-react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -23,8 +23,13 @@ import { getShouldUseTagSearch, getTags } from "../../@/lib/actions/tags";
 import "../Popup/index.css";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
-import { BATCH_STORAGE_KEY } from "../../@/lib/batchTransfer";
+import {
+  BATCH_STORAGE_KEY,
+  fingerprintCredential,
+} from "../../@/lib/batchTransfer";
 import type { BatchState } from "../../@/lib/batchTransfer";
+import { deduplicationKey } from "../../@/lib/tabCollector";
+import { selectionAfterBatch } from "../../@/lib/batchSelection";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -53,6 +58,7 @@ type PickerData = {
   groups: chrome.tabGroups.TabGroup[];
   selectedIds: number[];
   sourceWindowId: number;
+  windowIds?: number[];
 };
 
 function Help() {
@@ -126,6 +132,7 @@ export function Picker() {
   const [batchError, setBatchError] = useState("");
   const [batchPending, setBatchPending] = useState(false);
   const [clearedBatchId, setClearedBatchId] = useState<string>();
+  const observedBatches = useRef(new Set<string>());
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState("");
@@ -207,7 +214,11 @@ export function Picker() {
     ) => {
       if (area !== "session" || !(BATCH_STORAGE_KEY in changes)) return;
       updated = true;
-      setBatch(changes[BATCH_STORAGE_KEY].newValue as BatchState | undefined);
+      const next = changes[BATCH_STORAGE_KEY].newValue as
+        | BatchState
+        | undefined;
+      if (next?.status === "running") observedBatches.current.add(next.id);
+      setBatch(next);
     };
     browser.storage.onChanged.addListener(onChanged);
     void browser.runtime
@@ -216,8 +227,11 @@ export function Picker() {
     void browser.storage.session
       .get(BATCH_STORAGE_KEY)
       .then((result) => {
-        if (active && !updated)
-          setBatch(result[BATCH_STORAGE_KEY] as BatchState | undefined);
+        if (active && !updated) {
+          const next = result[BATCH_STORAGE_KEY] as BatchState | undefined;
+          if (next?.status === "running") observedBatches.current.add(next.id);
+          setBatch(next);
+        }
       })
       .catch(() => {
         if (active) setBatchError("Could not read batch progress.");
@@ -252,11 +266,17 @@ export function Picker() {
       .catch(() => setError("The tab selection could not be loaded."));
   }, []);
   useEffect(() => {
-    if (data && batch?.status === "complete" && batch.id !== clearedBatchId) {
-      setSelected(new Set());
+    if (!data || !batch || batch.id === clearedBatchId) return;
+    const next = selectionAfterBatch(
+      batch,
+      data.tabs,
+      observedBatches.current.has(batch.id)
+    );
+    if (next) {
+      setSelected(next);
       setClearedBatchId(batch.id);
     }
-  }, [data, batch, clearedBatchId]);
+  }, [data, batch, clearedBatchId, batchPending]);
   const toggle = (ids: number[], checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
@@ -265,7 +285,17 @@ export function Picker() {
     });
   if (error) return <main className="message">{error}</main>;
   if (!data) return <main className="message">Loading tabs…</main>;
-  const windows = [...new Set(data.tabs.map((tab) => tab.windowId))];
+  const windows = data.windowIds ?? [
+    ...new Set(data.tabs.map((tab) => tab.windowId)),
+  ];
+  const inWindow = (tab: CollectedTab, windowId: number) =>
+    tab.duplicateSources?.some((source) => source.windowId === windowId) ??
+    tab.windowId === windowId;
+  const inGroup = (tab: CollectedTab, windowId: number, groupId: number) =>
+    tab.duplicateSources?.some(
+      (source) => source.windowId === windowId && source.groupId === groupId
+    ) ??
+    (tab.windowId === windowId && tab.groupId === groupId);
   const search = filter.trim().toLowerCase();
   const matches = (tab: CollectedTab) =>
     !search ||
@@ -275,7 +305,7 @@ export function Picker() {
   const visibleTab = (tab: CollectedTab) =>
     matches(tab) ||
     data.groups.some(
-      (group) => group.id === tab.groupId && groupMatches(group)
+      (group) => inGroup(tab, group.windowId, group.id) && groupMatches(group)
     );
   const selectedTabs = data.tabs.filter((tab) => selected.has(tab.id));
   const row = (tab: CollectedTab) => (
@@ -288,6 +318,15 @@ export function Picker() {
       <span className="tab-text">
         <span className="tab-title">
           {tab.title || tab.url || "Untitled tab"}
+          {tab.duplicate && (
+            <span
+              className="duplicate-icon"
+              title="This URL is open in multiple tabs"
+              aria-label="This URL is open in multiple tabs"
+            >
+              <Copy size={13} aria-hidden="true" />
+            </span>
+          )}
         </span>
         <span className="url">{tab.url || "URL unavailable"}</span>
       </span>
@@ -554,6 +593,15 @@ export function Picker() {
                               />
                               <span>
                                 {tab.title || tab.url || "Untitled tab"}
+                                {tab.duplicate && (
+                                  <span
+                                    className="duplicate-icon"
+                                    title="This URL is open in multiple tabs"
+                                    aria-label="This URL is open in multiple tabs"
+                                  >
+                                    <Copy size={13} aria-hidden="true" />
+                                  </span>
+                                )}
                               </span>
                             </label>
                           </td>
@@ -580,8 +628,8 @@ export function Picker() {
             )}
           </section>
           {windows.map((windowId, index) => {
-            const windowTabs = data.tabs.filter(
-              (tab) => tab.windowId === windowId
+            const windowTabs = data.tabs.filter((tab) =>
+              inWindow(tab, windowId)
             );
             const visible = windowTabs.filter(visibleTab);
             if (!visible.length) return null;
@@ -590,7 +638,15 @@ export function Picker() {
             );
             const groupIds = new Set(groups.map((group) => group.id));
             const ungrouped = visible.filter(
-              (tab) => !groupIds.has(tab.groupId)
+              (tab) => tab.windowId === windowId && !groupIds.has(tab.groupId)
+            );
+            const duplicateUngrouped = visible.some(
+              (tab) =>
+                (tab.windowId !== windowId || tab.groupId !== -1) &&
+                tab.duplicateSources?.some(
+                  (source) =>
+                    source.windowId === windowId && source.groupId === -1
+                )
             );
             return (
               <section className="window" key={windowId}>
@@ -614,8 +670,8 @@ export function Picker() {
                   <span>{windowTabs.length} tabs</span>
                 </div>
                 {groups.map((group) => {
-                  const members = windowTabs.filter(
-                    (tab) => tab.groupId === group.id
+                  const members = windowTabs.filter((tab) =>
+                    inGroup(tab, windowId, group.id)
                   );
                   const shown = members.filter(visibleTab);
                   if (!shown.length) return null;
@@ -639,14 +695,35 @@ export function Picker() {
                         <strong>{group.title || "Unnamed group"}</strong>
                         <span>{members.length} tabs</span>
                       </label>
-                      {shown.map(row)}
+                      {shown
+                        .filter(
+                          (tab) =>
+                            tab.windowId === windowId &&
+                            tab.groupId === group.id
+                        )
+                        .map(row)}
+                      {shown.some(
+                        (tab) =>
+                          tab.windowId !== windowId || tab.groupId !== group.id
+                      ) && (
+                        <p className="duplicate-note">
+                          Some duplicate tabs are shown in another group or
+                          window.
+                        </p>
+                      )}
                     </div>
                   );
                 })}
-                {ungrouped.length > 0 && (
+                {(ungrouped.length > 0 || duplicateUngrouped) && (
                   <div className="group">
                     <div className="ungrouped">Ungrouped tabs</div>
                     {ungrouped.map(row)}
+                    {duplicateUngrouped && (
+                      <p className="duplicate-note">
+                        Some duplicate tabs are shown in another group or
+                        window.
+                      </p>
+                    )}
                   </div>
                 )}
               </section>
@@ -703,6 +780,35 @@ export function Picker() {
               </details>
             )}
           </div>
+          {batch.status === "failed" &&
+            batch.items.length >
+              batch.results.length + (batch.inFlight === undefined ? 0 : 1) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const firstUnsent =
+                    batch.results.length +
+                    (batch.inFlight === undefined ? 0 : 1);
+                  const urls = new Set(
+                    batch.items
+                      .slice(firstUnsent)
+                      .map((item) => deduplicationKey(item.url))
+                  );
+                  setSelected(
+                    new Set(
+                      data.tabs
+                        .filter((tab) => {
+                          const key = deduplicationKey(tab.url);
+                          return key !== null && urls.has(key);
+                        })
+                        .map((tab) => tab.id)
+                    )
+                  );
+                }}
+              >
+                Select unsent tabs
+              </button>
+            )}
           <button
             type="button"
             disabled={batchPending}
@@ -773,11 +879,18 @@ export function Picker() {
                 tags,
                 server: config?.baseUrl || "",
               };
-              void getBrowser()
-                .runtime.sendMessage({ type: "batch-start", request })
+              void fingerprintCredential(config!.apiKey)
+                .then((credentialFingerprint) =>
+                  getBrowser().runtime.sendMessage({
+                    type: "batch-start",
+                    request: { ...request, credentialFingerprint },
+                  })
+                )
                 .then((result) => {
                   if (!result?.ok)
                     setBatchError(result?.error || "Could not start transfer.");
+                  else if (result.batchId)
+                    observedBatches.current.add(result.batchId);
                 })
                 .catch(() => setBatchError("Could not start transfer."))
                 .finally(() => setBatchPending(false));
