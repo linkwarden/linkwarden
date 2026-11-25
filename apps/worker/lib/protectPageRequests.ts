@@ -4,6 +4,7 @@ import {
   UnsafeUrlError,
 } from "@linkwarden/lib/ssrf";
 import { safeFetch } from "@linkwarden/lib/safeFetch";
+import { isBehindSsrfProxy } from "./browser";
 
 function isNonNetworkUrl(url: string) {
   return (
@@ -14,6 +15,13 @@ function isNonNetworkUrl(url: string) {
 }
 
 export default async function protectPageRequests(context: BrowserContext) {
+  if (
+    process.env.ALLOW_PRIVATE_NETWORK_ACCESS === "true" ||
+    isBehindSsrfProxy(context.browser())
+  ) {
+    return;
+  }
+
   const remoteBrowser = Boolean(process.env.PLAYWRIGHT_WS_URL);
 
   await context.route("**/*", async (route: Route) => {

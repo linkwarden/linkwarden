@@ -6,11 +6,12 @@ import { resolveHostnameForServerSideFetch } from "@linkwarden/lib/ssrf";
  * A localhost-only forward proxy that pins every outbound connection to an IP
  * that has just been validated by the SSRF allow-list.
  *
- * Subprocesses like `monolith` perform their own DNS resolution and fetching,
- * outside Playwright and `safeFetch`, so a hostname can pass a separate
- * validation check and then resolve to an internal address when the subprocess
- * connects (DNS rebinding / TOCTOU). Routing the subprocess through this proxy
- * (via HTTP(S)_PROXY) closes that gap: the proxy resolves the host once,
+ * Subprocesses like `monolith` and the local Chromium (see launchBrowser)
+ * perform their own DNS resolution and fetching, outside `safeFetch`, so a
+ * hostname can pass a separate validation check and then resolve to an
+ * internal address when the subprocess connects (DNS rebinding / TOCTOU).
+ * Routing the subprocess through this proxy (via HTTP(S)_PROXY, or Chromium's
+ * proxy setting) closes that gap: the proxy resolves the host once,
  * validates it, and connects the socket to that exact IP. For HTTPS the TLS
  * session stays end-to-end between the subprocess and the origin through the
  * CONNECT tunnel, so certificates and SNI are unaffected — only the IP the
@@ -21,11 +22,28 @@ let serverPromise: Promise<string> | null = null;
 
 const CONNECT_TIMEOUT_MS = 15_000;
 
-// Resolve to a single validated IP. resolveHostnameForServerSideFetch throws
-// UnsafeUrlError if the host is blocked or resolves to a blocked address.
-async function resolvePinnedAddress(hostname: string): Promise<string> {
+// How long an open connection may sit with nothing sent either way. A page
+// load waits 30 seconds for a slow server to answer, so this has to be longer.
+const IDLE_TIMEOUT_MS = 60_000;
+
+// Resolves the host once and returns a lookup that hands back only the
+// addresses that passed the check, so the socket can't land anywhere else and
+// can still try the next address when the first one doesn't answer.
+// resolveHostnameForServerSideFetch throws UnsafeUrlError if the host is
+// blocked or resolves to a blocked address. Node skips the lookup for an IP
+// literal, which is then the address that was checked.
+async function resolvePinnedLookup(
+  hostname: string
+): Promise<net.LookupFunction> {
   const addresses = await resolveHostnameForServerSideFetch(hostname);
-  return addresses[0].address;
+
+  return ((_hostname, options, callback) => {
+    if (options.all) {
+      callback(null, [...addresses]);
+    } else {
+      callback(null, addresses[0].address, addresses[0].family);
+    }
+  }) as net.LookupFunction;
 }
 
 function stripBrackets(host: string): string {
@@ -61,14 +79,18 @@ function handleConnect(
 
   const { host, port } = splitAuthority(req.url || "");
 
-  resolvePinnedAddress(host)
-    .then((ip) => {
-      const serverSocket = net.connect(port, ip, () => {
-        clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        if (head && head.length) serverSocket.write(head);
-        serverSocket.pipe(clientSocket);
-        clientSocket.pipe(serverSocket);
-      });
+  resolvePinnedLookup(host)
+    .then((lookup) => {
+      const serverSocket = net.connect(
+        { host, port, lookup, autoSelectFamily: true },
+        () => {
+          serverSocket.setTimeout(IDLE_TIMEOUT_MS);
+          clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          if (head && head.length) serverSocket.write(head);
+          serverSocket.pipe(clientSocket);
+          clientSocket.pipe(serverSocket);
+        }
+      );
 
       serverSocket.setTimeout(CONNECT_TIMEOUT_MS, () => serverSocket.destroy());
       serverSocket.on("error", () => clientSocket.destroy());
@@ -96,11 +118,14 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     return;
   }
 
-  resolvePinnedAddress(stripBrackets(target.hostname))
-    .then((ip) => {
+  const hostname = stripBrackets(target.hostname);
+
+  resolvePinnedLookup(hostname)
+    .then((lookup) => {
       const proxyReq = http.request(
         {
-          host: ip,
+          host: hostname,
+          lookup,
           port: Number(target.port) || 80,
           method: req.method,
           path: target.pathname + target.search,
