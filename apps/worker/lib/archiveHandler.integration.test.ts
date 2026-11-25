@@ -11,6 +11,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import type { Browser } from "playwright";
 import { prisma } from "@linkwarden/prisma";
 import archiveHandler from "./archiveHandler";
+import handleMonolith from "./preservationScheme/handleMonolith";
 
 // No browser, network or files here: the page is a stand-in that shows the html
 // a test gives it, and what the handlers write to disk goes nowhere
@@ -24,6 +25,10 @@ vi.mock("./fetchHeaders", () => ({
   default: vi.fn(async () => new Headers({ "content-type": "text/html" })),
 }));
 vi.mock("./protectPageRequests", () => ({ default: vi.fn() }));
+// Records the html it's given instead of running monolith
+vi.mock("./preservationScheme/handleMonolith", () => ({
+  default: vi.fn(async () => {}),
+}));
 vi.mock("@linkwarden/lib/ssrf", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linkwarden/lib/ssrf")>()),
   assertUrlIsSafeForServerSideFetch: vi.fn(),
@@ -48,14 +53,16 @@ const ensureTestEnv = async () => {
 };
 
 // A link whose owner keeps only the formats in `archiveAs`
-const createTestLink = async (archiveAs: { readable?: boolean } = {}) => {
+const createTestLink = async (
+  archiveAs: { readable?: boolean; monolith?: boolean } = {}
+) => {
   const suffix = `${Date.now()}_${Math.random().toString(16).slice(2)}`;
   const user = await prisma.user.create({
     data: {
       username: `archive_handler_test_${suffix}`,
       email: `archive_handler_test_${suffix}@example.com`,
       archiveAsScreenshot: false,
-      archiveAsMonolith: false,
+      archiveAsMonolith: archiveAs.monolith ?? false,
       archiveAsPDF: false,
       archiveAsReadable: archiveAs.readable ?? false,
       archiveAsWaybackMachine: false,
@@ -85,17 +92,37 @@ const createTestLink = async (archiveAs: { readable?: boolean } = {}) => {
   });
 };
 
-// Stands in for the browser, with a page that shows `html`. Code the handler
-// runs in the page runs against that html.
-const browserShowing = (html: string) => {
+// Stands in for the browser, with a page that shows `html`, then `loaded` once
+// it has finished loading and `scrolled` once scrolled through, when given.
+// Code the handler runs in the page runs against the html shown at the time.
+const browserShowing = (
+  html: string,
+  {
+    loaded,
+    scrolled,
+    neverLoads,
+  }: { loaded?: string; scrolled?: string; neverLoads?: boolean } = {}
+) => {
+  let shown = html;
+
   const page = {
     goto: vi.fn(),
     setContent: vi.fn(),
-    content: vi.fn(async () => html),
-    evaluate: vi.fn(async (inPage: () => unknown) => {
+    waitForLoadState: vi.fn(async (state: string) => {
+      if (neverLoads) throw new Error("Timeout 10000ms exceeded.");
+      if (state === "load" && loaded) shown = loaded;
+    }),
+    content: vi.fn(async () => shown),
+    evaluate: vi.fn(async (inPage: () => unknown, arg?: unknown) => {
+      // Scrolling through the page is the one call given an argument
+      if (arg !== undefined) {
+        if (scrolled) shown = scrolled;
+        return;
+      }
+
       vi.stubGlobal(
         "document",
-        new JSDOM(html, { virtualConsole: new VirtualConsole() }).window
+        new JSDOM(shown, { virtualConsole: new VirtualConsole() }).window
           .document
       );
       try {
@@ -120,6 +147,7 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+  vi.mocked(handleMonolith).mockClear();
   vi.unstubAllEnvs();
   vi.stubEnv("NODE_ENV", "test");
 
@@ -234,5 +262,64 @@ describe.sequential("archiveHandler integration", () => {
       `archives/${link.collectionId}/${link.id}_readability.json`
     );
     expect(saved.textContent).toContain(words);
+  });
+  // #1717: on pages that scripts fill in, the first HTML has no article
+  it("reads the page once it has loaded, not the HTML it started with", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const link = await createTestLink({ readable: true });
+
+    await archiveHandler(
+      link,
+      browserShowing(
+        `<html><head><title>App</title></head><body><div id="root"></div></body></html>`,
+        {
+          loaded: `<html><head><title>App</title><meta name="description" content="Filled in"></head><body><div id="root"><article><h1>App</h1><p>${words}</p></article></div></body></html>`,
+        }
+      )
+    );
+
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain(words);
+    expect(saved.metaDescription).toBe("Filled in");
+  });
+
+  it("still archives a page that never finishes loading", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const link = await createTestLink({ readable: true });
+
+    await archiveHandler(
+      link,
+      browserShowing(
+        `<html><head><title>Slow</title></head><body><article><h1>Slow</h1><p>${words}</p></article></body></html>`,
+        { neverLoads: true }
+      )
+    );
+
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain(words);
+    expect(saved.lastPreserved).not.toBeNull();
+  });
+
+  it("saves the webpage as it is after scrolling through it", async () => {
+    const link = await createTestLink({ monolith: true });
+
+    await archiveHandler(
+      link,
+      browserShowing(
+        `<html><body><p>Top</p><img data-src="lazy.jpg"></body></html>`,
+        {
+          scrolled: `<html><body><p>Top</p><img src="https://example.com/lazy.jpg"></body></html>`,
+        }
+      )
+    );
+
+    expect(handleMonolith).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(handleMonolith).mock.calls[0][1]).toContain(
+      'src="https://example.com/lazy.jpg"'
+    );
   });
 });

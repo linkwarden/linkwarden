@@ -1,4 +1,4 @@
-import { Browser } from "playwright";
+import { Browser, Page } from "playwright";
 import { prisma } from "@linkwarden/prisma";
 import sendToWayback from "./preservationScheme/sendToWayback";
 import { AiTaggingMethod } from "@linkwarden/prisma/client";
@@ -7,7 +7,10 @@ import { createFolder, readFile, removeFiles } from "@linkwarden/filesystem";
 import handleMonolith from "./preservationScheme/handleMonolith";
 import handleReadability from "./preservationScheme/handleReadability";
 import handleArchivePreview from "./preservationScheme/handleArchivePreview";
-import handleScreenshotAndPdf from "./preservationScheme/handleScreenshotAndPdf";
+import handleScreenshotAndPdf, {
+  autoScroll,
+} from "./preservationScheme/handleScreenshotAndPdf";
+import keepDisplayedImages from "./preservationScheme/keepDisplayedImages";
 import imageHandler from "./preservationScheme/imageHandler";
 import pdfHandler from "./preservationScheme/pdfHandler";
 import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
@@ -152,6 +155,8 @@ export default async function archiveHandler(
             }
           }
 
+          await waitForPageToSettle(page);
+
           const metaDescription = await page.evaluate(() => {
             const description = document.querySelector(
               'meta[name="description"]'
@@ -175,25 +180,39 @@ export default async function archiveHandler(
           if (archivalSettings.archiveAsReadable && !link.readable)
             await handleReadability(content, link);
 
-          // Screenshot/PDF
-          if (
+          const archiveScreenshotOrPdf =
             (archivalSettings.archiveAsScreenshot && !link.image) ||
-            (archivalSettings.archiveAsPDF && !link.pdf)
-          ) {
+            (archivalSettings.archiveAsPDF && !link.pdf);
+          const archiveMonolith =
+            archivalSettings.archiveAsMonolith && !link.monolith && link.url;
+
+          // Images and sections that only load once scrolled to
+          if (archiveScreenshotOrPdf || archiveMonolith) {
+            await page.evaluate(
+              autoScroll,
+              Number(process.env.AUTOSCROLL_TIMEOUT) || 30
+            );
+          }
+
+          // Screenshot/PDF
+          if (archiveScreenshotOrPdf) {
             await handleScreenshotAndPdf(link, page, archivalSettings);
           }
 
           // Monolith
-          if (
-            archivalSettings.archiveAsMonolith &&
-            !link.monolith &&
-            link.url
-          ) {
-            await handleMonolith(link, content, abortController.signal).catch(
-              (err) => {
+          if (archiveMonolith) {
+            await page.evaluate(keepDisplayedImages).catch((err) => {
+              console.error(err);
+            });
+
+            await page
+              .content()
+              .then((html) =>
+                handleMonolith(link, html, abortController.signal)
+              )
+              .catch((err) => {
                 console.error(err);
-              }
-            );
+              });
           }
         }
       })(),
@@ -231,6 +250,15 @@ export default async function archiveHandler(
 
     await context?.close().catch(() => {});
   }
+}
+
+// The HTML at domcontentloaded is often a shell that scripts fill in later, so
+// wait (a bounded time) for the page to finish loading and go quiet
+async function waitForPageToSettle(page: Page) {
+  await page.waitForLoadState("load", { timeout: 10_000 }).catch(() => {});
+  await page
+    .waitForLoadState("networkidle", { timeout: 5_000 })
+    .catch(() => {});
 }
 
 // Determine the type of the link based on its content-type header.
