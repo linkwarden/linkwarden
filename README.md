@@ -115,6 +115,7 @@ Here are some awesome community-maintained projects that are built around Linkwa
 - [LinkGuardian](https://github.com/Elbullazul/LinkGuardian) - An Android client for Linkwarden. Built with Kotlin and Jetpack compose.
 - [StarWarden](https://github.com/rtuszik/starwarden) - A browser extension to save your starred GitHub repositories to Linkwarden.
 - [link-my-harmony](https://github.com/xiebaiyuan/link-my-harmony) - HarmonyOS Next client for Linkwarden (鸿笺 / Folio), built with ArkTS and ArkUI.
+- [linkwarden-mcp](https://github.com/dohwi/linkwarden-mcp) - Lightweight, security-hardened Streamable HTTP and stdio MCP server for self-hosted Linkwarden.
 
 ## Development
 
