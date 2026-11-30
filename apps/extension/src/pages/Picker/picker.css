@@ -191,8 +191,22 @@ button {
   min-width: 0;
   gap: 3px;
 }
+.tab-heading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.tab-favicon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
 .tab-title,
-.url {
+.url,
+.summary-group-name,
+.summary-scroll td {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -325,6 +339,9 @@ th {
   align-items: center;
   gap: 7px;
   overflow-wrap: anywhere;
+}
+.summary-tab .tab-title {
+  font-size: inherit;
 }
 .summary-url {
   overflow-wrap: anywhere;
@@ -643,7 +660,7 @@ button:disabled {
 .duplicate-icon {
   display: inline-flex;
   vertical-align: middle;
-  margin-left: 7px;
+  flex: none;
   color: #7b8495;
 }
 :root[data-theme="dark"] .duplicate-icon {

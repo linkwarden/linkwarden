@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CircleHelp, Copy, Monitor, Sun, Moon, X } from "lucide-react";
+import { CircleHelp, Copy, Globe, Monitor, Sun, Moon, X } from "lucide-react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -61,6 +61,51 @@ type PickerData = {
   windowIds?: number[];
 };
 
+function Favicon({ url }: { url?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  if (!url || failedUrl === url || !/^(https?:|data:image\/)/i.test(url)) {
+    return <Globe className="tab-favicon" size={16} aria-hidden="true" />;
+  }
+  return (
+    <img
+      className="tab-favicon"
+      src={url}
+      width={16}
+      height={16}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailedUrl(url)}
+    />
+  );
+}
+
+function DuplicateIcon() {
+  return (
+    <span
+      className="duplicate-icon"
+      title="This URL is open in multiple tabs"
+      aria-label="This URL is open in multiple tabs"
+    >
+      <Copy size={13} aria-hidden="true" />
+    </span>
+  );
+}
+
+function TabTitle({ tab }: { tab: CollectedTab }) {
+  const title = tab.title || tab.url || "Untitled tab";
+  return (
+    <span className="tab-heading">
+      <Favicon url={tab.favIconUrl} />
+      <span className="tab-title" title={title}>
+        {title}
+      </span>
+      {tab.duplicate && <DuplicateIcon />}
+    </span>
+  );
+}
+
 function Help() {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -101,7 +146,7 @@ function Help() {
             </button>
           </div>
           <ul>
-            <li>Closing the picker does not stop a transfer.</li>
+            <li>Closing this window does not stop a transfer.</li>
             <li>
               To check progress, right-click any tab and choose any Linkwarden
               tab menu action.
@@ -305,19 +350,10 @@ export function Picker() {
         onChange={(event) => toggle([tab.id], event.target.checked)}
       />
       <span className="tab-text">
-        <span className="tab-title">
-          {tab.title || tab.url || "Untitled tab"}
-          {tab.duplicate && (
-            <span
-              className="duplicate-icon"
-              title="This URL is open in multiple tabs"
-              aria-label="This URL is open in multiple tabs"
-            >
-              <Copy size={13} aria-hidden="true" />
-            </span>
-          )}
+        <TabTitle tab={tab} />
+        <span className="url" title={tab.url}>
+          {tab.url || "URL unavailable"}
         </span>
-        <span className="url">{tab.url || "URL unavailable"}</span>
       </span>
     </label>
   );
@@ -583,18 +619,7 @@ export function Picker() {
                                 checked
                                 onChange={() => toggle([tab.id], false)}
                               />
-                              <span>
-                                {tab.title || tab.url || "Untitled tab"}
-                                {tab.duplicate && (
-                                  <span
-                                    className="duplicate-icon"
-                                    title="This URL is open in multiple tabs"
-                                    aria-label="This URL is open in multiple tabs"
-                                  >
-                                    <Copy size={13} aria-hidden="true" />
-                                  </span>
-                                )}
-                              </span>
+                              <TabTitle tab={tab} />
                             </label>
                           </td>
                           <td>
@@ -603,14 +628,21 @@ export function Picker() {
                                 <span
                                   className={`color color-${group.color}`}
                                 />
-                                {group.title || "Unnamed group"}
+                                <span
+                                  className="summary-group-name"
+                                  title={group.title || "Unnamed group"}
+                                >
+                                  {group.title || "Unnamed group"}
+                                </span>
                               </span>
                             ) : (
                               "Ungrouped"
                             )}
                           </td>
                           <td>Window {windows.indexOf(tab.windowId) + 1}</td>
-                          <td className="summary-url">{tab.url}</td>
+                          <td className="summary-url" title={tab.url}>
+                            {tab.url}
+                          </td>
                         </tr>
                       );
                     })}

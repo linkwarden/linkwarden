@@ -41,7 +41,10 @@ describe("TabCollector", () => {
 
   it("snapshots tabs in window order and deduplicates by ID, not URL", () => {
     const collector = new TabCollector({} as typeof chrome);
-    const later = tab(1, 10, 2, 7);
+    const later = {
+      ...tab(1, 10, 2, 7),
+      favIconUrl: "https://example.com/favicon.ico",
+    };
     const first = tab(2, 10, 0, 7);
     const otherWindow = tab(3, 11, 0, 8);
     const snapshot = collector.createSnapshot([
@@ -54,7 +57,10 @@ describe("TabCollector", () => {
     later.title = "Changed";
 
     expect(snapshot.map((item) => item.id)).toEqual([2, 1, 3]);
-    expect(snapshot[1].title).toBe("Tab 1");
+    expect(snapshot[1]).toMatchObject({
+      title: "Tab 1",
+      favIconUrl: "https://example.com/favicon.ico",
+    });
     expect(snapshot.map((item) => item.url)).toEqual([
       "https://example.com",
       "https://example.com",

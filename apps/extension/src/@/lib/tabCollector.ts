@@ -8,6 +8,7 @@ export interface CollectedTab {
   groupId: number;
   title: string | undefined;
   url: string | undefined;
+  favIconUrl?: string;
   duplicate?: boolean;
   duplicateIds?: number[];
   duplicateSources?: { id: number; windowId: number; groupId: number }[];
@@ -88,6 +89,11 @@ export class TabCollector {
         groupId: tab.groupId,
         title: tab.title,
         url: tab.url,
+        // Limit embedded image data in the picker snapshot.
+        favIconUrl:
+          tab.favIconUrl && tab.favIconUrl.length <= 8192
+            ? tab.favIconUrl
+            : undefined,
       });
     }
     const windows = new Map<number, CollectedTab[]>();
