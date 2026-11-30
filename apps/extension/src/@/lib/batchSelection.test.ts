@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { selectionAfterBatch } from "./batchSelection";
-import type { BatchState } from "./batchTransfer";
+import { restoreBatch, type BatchState } from "./batchTransfer";
 import type { CollectedTab } from "./tabCollector";
 
 describe("selection after a batch", () => {
@@ -41,6 +41,20 @@ describe("selection after a batch", () => {
   it("selects only items never attempted after an interrupted request", () => {
     expect([...selectionAfterBatch(batch, tabs, "sender")!]).toEqual([3]);
   });
+  it("hides previous successes on reopen while restoring running or failed transfers", () => {
+    const success: BatchState = {
+      ...batch,
+      status: "complete",
+      results: [{ status: "saved" }, { status: "skipped" }],
+    };
+    expect(restoreBatch(success)).toBeUndefined();
+    const partial = { ...success, results: [{ status: "failed" as const }] };
+    expect(restoreBatch(partial)).toBe(partial);
+    const running = { ...batch, status: "running" as const };
+    expect(restoreBatch(running)).toBe(running);
+    expect(restoreBatch(batch)).toBe(batch);
+  });
+
   it("clears the submitted selection after completion", () => {
     expect([
       ...selectionAfterBatch({ ...batch, status: "complete" }, tabs, "sender")!,

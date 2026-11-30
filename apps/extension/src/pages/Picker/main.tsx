@@ -27,9 +27,18 @@ import {
   BATCH_STORAGE_KEY,
   fingerprintCredential,
   interruptedBatchItem,
+  restoreBatch,
   type BatchState,
 } from "../../@/lib/batchTransfer";
-import { selectionAfterBatch, unsentTabIds } from "../../@/lib/batchSelection";
+import { selectionAfterBatch, unsentLinkIds } from "../../@/lib/batchSelection";
+import {
+  usableFaviconUrl,
+  type LinkId,
+  type PickerLink,
+} from "../../@/lib/linkSelection";
+import type { PickerData } from "../../@/lib/pickerData";
+import { trackPickerSize } from "../../@/lib/pickerSize";
+import { BookmarkTree } from "./BookmarkTree";
 import type { CollectedTab } from "../../@/lib/tabCollector";
 import "./picker.css";
 
@@ -53,17 +62,9 @@ type Metadata = {
 
 const queryClient = new QueryClient();
 
-type PickerData = {
-  tabs: CollectedTab[];
-  groups: chrome.tabGroups.TabGroup[];
-  selectedIds: number[];
-  sourceWindowId: number;
-  windowIds?: number[];
-};
-
 function Favicon({ url }: { url?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();
-  if (!url || failedUrl === url || !/^(https?:|data:image\/)/i.test(url)) {
+  if (!url || failedUrl === url || !usableFaviconUrl(url)) {
     return <Globe className="tab-favicon" size={16} aria-hidden="true" />;
   }
   return (
@@ -81,27 +82,32 @@ function Favicon({ url }: { url?: string }) {
   );
 }
 
-function DuplicateIcon() {
+function DuplicateIcon({ itemName }: { itemName: string }) {
+  const label = `This URL is in multiple ${itemName}s`;
   return (
-    <span
-      className="duplicate-icon"
-      title="This URL is open in multiple tabs"
-      aria-label="This URL is open in multiple tabs"
-    >
+    <span className="duplicate-icon" title={label} aria-label={label}>
       <Copy size={13} aria-hidden="true" />
     </span>
   );
 }
 
-function TabTitle({ tab }: { tab: CollectedTab }) {
-  const title = tab.title || tab.url || "Untitled tab";
+function LinkTitle({
+  link,
+  icon,
+  itemName,
+}: {
+  link: PickerLink;
+  icon?: string;
+  itemName: string;
+}) {
+  const title = link.title || link.url || `Untitled ${itemName}`;
   return (
     <span className="tab-heading">
-      <Favicon url={tab.favIconUrl} />
+      <Favicon url={icon} />
       <span className="tab-title" title={title}>
         {title}
       </span>
-      {tab.duplicate && <DuplicateIcon />}
+      {link.duplicate && <DuplicateIcon itemName={itemName} />}
     </span>
   );
 }
@@ -148,8 +154,8 @@ function Help() {
           <ul>
             <li>Closing this window does not stop a transfer.</li>
             <li>
-              To check progress, right-click any tab and choose any Linkwarden
-              tab menu action.
+              To check progress, reopen this window from a Linkwarden tab or
+              bookmark menu action.
             </li>
             <li>
               Closing the browser ends the current transfer. Links already
@@ -168,7 +174,7 @@ export function Picker() {
     return saved === "light" || saved === "dark" ? saved : "system";
   });
   const [data, setData] = useState<PickerData>();
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<LinkId>>(new Set());
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -234,6 +240,7 @@ export function Picker() {
       active = false;
     };
   }, [setValue]);
+  useEffect(() => trackPickerSize(getBrowser()), []);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
@@ -269,7 +276,9 @@ export function Picker() {
       .get(BATCH_STORAGE_KEY)
       .then((result) => {
         if (active && !updated)
-          setBatch(result[BATCH_STORAGE_KEY] as BatchState | undefined);
+          setBatch(
+            restoreBatch(result[BATCH_STORAGE_KEY] as BatchState | undefined)
+          );
       })
       .catch(() => {
         if (active) setBatchError("Could not read batch progress.");
@@ -285,7 +294,7 @@ export function Picker() {
   useEffect(() => {
     const key = new URLSearchParams(location.search).get("key");
     if (!key) {
-      setError("The tab selection could not be found.");
+      setError("The selection could not be found.");
       return;
     }
     const storage = getBrowser().storage.session;
@@ -294,34 +303,58 @@ export function Picker() {
       .then((result) => {
         const snapshot = result[key] as PickerData | undefined;
         if (!snapshot) {
-          setError("The tab selection has expired. Open the picker again.");
+          setError(
+            "The selection has expired. Reopen this window and try again."
+          );
           return;
         }
+        if (snapshot.kind === "bookmarks")
+          document.title = "Choose bookmarks \u00b7 Linkwarden";
         setData(snapshot);
-        setSelected(new Set(snapshot.selectedIds));
+        setSelected(new Set<LinkId>(snapshot.selectedIds));
         void storage.remove(key);
       })
-      .catch(() => setError("The tab selection could not be loaded."));
+      .catch(() => setError("The selection could not be loaded."));
   }, []);
   useEffect(() => {
     if (!data || !batch || batch.id === clearedBatchId) return;
-    const next = selectionAfterBatch(batch, data.tabs, pickerId);
+    const links = data.kind === "bookmarks" ? data.bookmarks : data.tabs;
+    const next = selectionAfterBatch<LinkId>(batch, links, pickerId);
     if (next) {
       setSelected(next);
       setClearedBatchId(batch.id);
     }
   }, [data, batch, clearedBatchId, pickerId]);
-  const toggle = (ids: number[], checked: boolean) =>
+  const toggle = (ids: LinkId[], checked: boolean) =>
     setSelected((previous) => {
       const next = new Set(previous);
       for (const id of ids) checked ? next.add(id) : next.delete(id);
       return next;
     });
   if (error) return <main className="message">{error}</main>;
-  if (!data) return <main className="message">Loading tabs…</main>;
-  const windows = data.windowIds ?? [
-    ...new Set(data.tabs.map((tab) => tab.windowId)),
+  if (!data) return <main className="message">Loading selection.</main>;
+  const bookmarkData = data.kind === "bookmarks" ? data : undefined;
+  const tabData = data.kind === "bookmarks" ? undefined : data;
+  const entries = data.kind === "bookmarks" ? data.bookmarks : data.tabs;
+  const itemName = bookmarkData ? "bookmark" : "tab";
+  const itemPlural = `${itemName}s`;
+  const summaryTitle = bookmarkData ? "Bookmarks to send" : "Tabs to send";
+  const searchLabel = bookmarkData
+    ? "Search bookmarks, URLs or folders"
+    : "Search tabs, URLs or groups";
+  const windows = tabData?.windowIds ?? [
+    ...new Set(tabData?.tabs.map((tab) => tab.windowId)),
   ];
+  const getGroup = (tab: CollectedTab) =>
+    tabData?.groups.find(
+      (group) => group.id === tab.groupId && group.windowId === tab.windowId
+    );
+  const windowLabel = (tab: CollectedTab) =>
+    `Window ${windows.indexOf(tab.windowId) + 1}`;
+  const iconFor = (link: (typeof entries)[number]) =>
+    "folderPath" in link
+      ? bookmarkData?.favicons[link.faviconIndex ?? -1]
+      : link.favIconUrl;
   const inWindow = (tab: CollectedTab, windowId: number) =>
     tab.duplicateSources?.some((source) => source.windowId === windowId) ??
     tab.windowId === windowId;
@@ -338,26 +371,28 @@ export function Picker() {
     !!search && (group.title || "Unnamed group").toLowerCase().includes(search);
   const visibleTab = (tab: CollectedTab) =>
     matches(tab) ||
-    data.groups.some(
+    !!tabData?.groups.some(
       (group) => inGroup(tab, group.windowId, group.id) && groupMatches(group)
     );
-  const selectedTabs = data.tabs.filter((tab) => selected.has(tab.id));
-  const row = (tab: CollectedTab) => (
-    <label className="tab" key={tab.id}>
+  const selectedLinks = entries.filter((link) => selected.has(link.id));
+  const row = (link: (typeof entries)[number]) => (
+    <label className="tab" key={link.id}>
       <input
         type="checkbox"
-        checked={selected.has(tab.id)}
-        onChange={(event) => toggle([tab.id], event.target.checked)}
+        checked={selected.has(link.id)}
+        onChange={(event) => toggle([link.id], event.target.checked)}
       />
       <span className="tab-text">
-        <TabTitle tab={tab} />
-        <span className="url" title={tab.url}>
-          {tab.url || "URL unavailable"}
+        <LinkTitle link={link} icon={iconFor(link)} itemName={itemName} />
+        <span className="url" title={link.url}>
+          {link.url || "URL unavailable"}
         </span>
       </span>
     </label>
   );
   if (batch?.status === "running") {
+    const fromBookmarks = batch.source === "bookmarks";
+    const pendingTitle = fromBookmarks ? "Pending bookmarks" : "Pending tabs";
     const total = batch.items.length;
     const percentage = Math.round((batch.results.length / total) * 100);
     return (
@@ -367,28 +402,34 @@ export function Picker() {
             <Help />
             <p className="eyebrow">LINKWARDEN</p>
           </div>
-          <h1>Sending tabs</h1>
+          <h1>{fromBookmarks ? "Sending bookmarks" : "Sending tabs"}</h1>
           <p role="status">
             {batch.results.length} of {total} processed ({percentage}%)
           </p>
           <progress max={total} value={batch.results.length} />
           <p className="processing-note">
             Keep this window open to follow progress, or reopen it from the
-            Linkwarden tab menu.
+            Linkwarden tab or bookmark menu.
           </p>
         </header>
         <main className="processing-list">
-          <section className="selected-summary" aria-label="Pending tabs">
+          <section className="selected-summary" aria-label={pendingTitle}>
             <h2>
-              Pending tabs <span>{total - batch.results.length}</span>
+              {pendingTitle} <span>{total - batch.results.length}</span>
             </h2>
-            <div className="processing-table-scroll">
+            <div
+              className={
+                fromBookmarks
+                  ? "processing-table-scroll bookmark-columns"
+                  : "processing-table-scroll"
+              }
+            >
               <table>
                 <thead>
                   <tr>
-                    <th>Tab</th>
-                    <th>Group</th>
-                    <th>Window</th>
+                    <th>{fromBookmarks ? "Bookmark" : "Tab"}</th>
+                    <th>{fromBookmarks ? "Folder" : "Group"}</th>
+                    {!fromBookmarks && <th>Window</th>}
                     <th>URL</th>
                   </tr>
                 </thead>
@@ -399,7 +440,9 @@ export function Picker() {
                       <tr key={`${batch.results.length + index}-${item.url}`}>
                         <td>{item.title}</td>
                         <td>
-                          {item.groupName ? (
+                          {fromBookmarks ? (
+                            item.folderPath || "-"
+                          ) : item.groupName ? (
                             <span className="summary-group">
                               <span
                                 className={`color color-${item.groupColor}`}
@@ -410,7 +453,7 @@ export function Picker() {
                             "Ungrouped"
                           )}
                         </td>
-                        <td>{item.windowLabel || "-"}</td>
+                        {!fromBookmarks && <td>{item.windowLabel || "-"}</td>}
                         <td className="summary-url">{item.url}</td>
                       </tr>
                     ))}
@@ -430,7 +473,7 @@ export function Picker() {
   }
   const uncertainItem = batch && interruptedBatchItem(batch);
   const unsentIds =
-    batch?.status === "failed" && unsentTabIds(batch, data.tabs);
+    batch?.status === "failed" && unsentLinkIds<LinkId>(batch, entries);
   return (
     <div className="app">
       <fieldset
@@ -463,7 +506,7 @@ export function Picker() {
                 </button>
                 <p className="eyebrow">LINKWARDEN</p>
               </div>
-              <h1>Choose tabs</h1>
+              <h1>{bookmarkData ? "Choose bookmarks" : "Choose tabs"}</h1>
             </div>
             <span className="count">{selected.size} selected</span>
           </div>
@@ -472,8 +515,8 @@ export function Picker() {
               ref={searchRef}
               className="search"
               type="search"
-              aria-label="Search tabs, URLs or groups"
-              placeholder="Search tabs, URLs or groups"
+              aria-label={searchLabel}
+              placeholder={searchLabel}
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             />
@@ -561,9 +604,9 @@ export function Picker() {
                 onClick={() =>
                   setSelected(
                     new Set(
-                      data.tabs
-                        .filter((tab) => !selected.has(tab.id))
-                        .map((tab) => tab.id)
+                      entries
+                        .filter((link) => !selected.has(link.id))
+                        .map((link) => link.id)
                     )
                   )
                 }
@@ -576,54 +619,67 @@ export function Picker() {
               <button
                 type="button"
                 onClick={() =>
-                  setSelected(new Set(data.tabs.map((tab) => tab.id)))
+                  setSelected(new Set(entries.map((link) => link.id)))
                 }
-                disabled={data.tabs.length === 0}
+                disabled={entries.length === 0}
               >
-                Select all tabs in all windows
+                {bookmarkData
+                  ? "Select all bookmarks"
+                  : "Select all tabs in all windows"}
               </button>
             </div>
           </div>
         </header>
         <main className="windows">
-          <section className="selected-summary" aria-label="Tabs to send">
+          <section className="selected-summary" aria-label={summaryTitle}>
             <h2>
-              Tabs to send <span>{selectedTabs.length}</span>
+              {summaryTitle} <span>{selectedLinks.length}</span>
             </h2>
-            {selectedTabs.length === 0 ? (
-              <p>No tabs selected.</p>
+            {selectedLinks.length === 0 ? (
+              <p>No {itemPlural} selected.</p>
             ) : (
-              <div className="summary-scroll">
+              <div
+                className={
+                  bookmarkData
+                    ? "summary-scroll bookmark-columns"
+                    : "summary-scroll"
+                }
+              >
                 <table>
                   <thead>
                     <tr>
-                      <th>Tab</th>
-                      <th>Group</th>
-                      <th>Window</th>
+                      <th>{bookmarkData ? "Bookmark" : "Tab"}</th>
+                      <th>{bookmarkData ? "Folder" : "Group"}</th>
+                      {!bookmarkData && <th>Window</th>}
                       <th>URL</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedTabs.map((tab) => {
-                      const group = data.groups.find(
-                        (item) =>
-                          item.id === tab.groupId &&
-                          item.windowId === tab.windowId
-                      );
+                    {selectedLinks.map((link) => {
+                      const group =
+                        "windowId" in link ? getGroup(link) : undefined;
                       return (
-                        <tr key={tab.id}>
+                        <tr key={link.id}>
                           <td>
                             <label className="summary-tab">
                               <input
                                 type="checkbox"
                                 checked
-                                onChange={() => toggle([tab.id], false)}
+                                onChange={() => toggle([link.id], false)}
                               />
-                              <TabTitle tab={tab} />
+                              <LinkTitle
+                                link={link}
+                                icon={iconFor(link)}
+                                itemName={itemName}
+                              />
                             </label>
                           </td>
                           <td>
-                            {group ? (
+                            {"folderPath" in link ? (
+                              <span title={link.folderPath}>
+                                {link.folderPath || "-"}
+                              </span>
+                            ) : group ? (
                               <span className="summary-group">
                                 <span
                                   className={`color color-${group.color}`}
@@ -639,9 +695,9 @@ export function Picker() {
                               "Ungrouped"
                             )}
                           </td>
-                          <td>Window {windows.indexOf(tab.windowId) + 1}</td>
-                          <td className="summary-url" title={tab.url}>
-                            {tab.url}
+                          {"windowId" in link && <td>{windowLabel(link)}</td>}
+                          <td className="summary-url" title={link.url}>
+                            {link.url}
                           </td>
                         </tr>
                       );
@@ -651,11 +707,21 @@ export function Picker() {
               </div>
             )}
           </section>
+          {bookmarkData && (
+            <BookmarkTree
+              data={bookmarkData}
+              search={search}
+              selected={selected}
+              toggle={toggle}
+              renderLink={row}
+            />
+          )}
           {windows.map((windowId, index) => {
-            const windowTabs = data.tabs.filter((tab) =>
+            if (!tabData) return null;
+            const windowTabs = tabData.tabs.filter((tab) =>
               inWindow(tab, windowId)
             );
-            const groups = data.groups.filter(
+            const groups = tabData.groups.filter(
               (group) => group.windowId === windowId
             );
             const groupSections = groups.flatMap((group) => {
@@ -717,7 +783,7 @@ export function Picker() {
                       }
                     />{" "}
                     <strong>Window {index + 1}</strong>
-                    {windowId === data.sourceWindowId && (
+                    {windowId === tabData.sourceWindowId && (
                       <span className="source">Current window</span>
                     )}
                   </label>
@@ -769,8 +835,8 @@ export function Picker() {
               </section>
             );
           })}
-          {data.tabs.length === 0 && <p>No tabs available.</p>}
-          {data.tabs.length > 0 && !data.tabs.some(visibleTab) && (
+          {tabData?.tabs.length === 0 && <p>No tabs available.</p>}
+          {!!tabData?.tabs.length && !tabData.tabs.some(visibleTab) && (
             <p>No tabs match your search.</p>
           )}
         </main>
@@ -834,7 +900,7 @@ export function Picker() {
               disabled={batchPending}
               onClick={() => setSelected(unsentIds)}
             >
-              Select unsent tabs
+              Select unsent {itemPlural}
             </button>
           )}
           <button
@@ -865,7 +931,7 @@ export function Picker() {
       )}
       <footer>
         <span>
-          {selected.size} of {data.tabs.length} tabs selected
+          {selected.size} of {entries.length} {itemPlural} selected
         </span>
         <div className="action-buttons">
           <button type="button" onClick={() => window.close()}>
@@ -875,7 +941,7 @@ export function Picker() {
             className="primary"
             type="button"
             disabled={
-              selectedTabs.length === 0 || !batchChecked || batchPending
+              selectedLinks.length === 0 || !batchChecked || batchPending
             }
             onClick={() => {
               setFilter("");
@@ -889,19 +955,22 @@ export function Picker() {
               setBatchError("");
               const request = {
                 pickerId,
-                items: selectedTabs.map((tab) => {
-                  const group = data.groups.find(
-                    (item) =>
-                      item.id === tab.groupId && item.windowId === tab.windowId
-                  );
+                source: bookmarkData ? ("bookmarks" as const) : undefined,
+                items: selectedLinks.map((link) => {
+                  const base = {
+                    title: link.title || "",
+                    url: bookmarkableUrl(link.url)!,
+                  };
+                  if ("folderPath" in link)
+                    return { ...base, folderPath: link.folderPath };
+                  const group = getGroup(link);
                   return {
-                    title: tab.title || "",
-                    url: bookmarkableUrl(tab.url)!,
+                    ...base,
                     groupName: group
                       ? group.title || "Unnamed group"
                       : undefined,
                     groupColor: group?.color,
-                    windowLabel: `Window ${windows.indexOf(tab.windowId) + 1}`,
+                    windowLabel: windowLabel(link),
                   };
                 }),
                 collection,

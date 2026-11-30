@@ -4,6 +4,7 @@ import {
   TabCollector,
 } from "../../@/lib/tabCollector";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
+import { openPicker } from "./openPicker";
 
 const ids = {
   root: "bulk-tabs",
@@ -67,7 +68,6 @@ export function registerTabMenu(browser: typeof chrome) {
   menus.onShown.addListener((info, tab) => {
     if (!info.contexts.includes("tab") || !tab || tab.incognito) return;
     const generation = ++menuGeneration;
-    const started = performance.now();
     highlightedIds = [];
     void (async () => {
       try {
@@ -102,11 +102,6 @@ export function registerTabMenu(browser: typeof chrome) {
         ]);
         if (generation !== menuGeneration) return;
         await menus.refresh();
-        console.debug(
-          `Linkwarden menu update: ${(performance.now() - started).toFixed(
-            1
-          )} ms`
-        );
       } catch (error) {
         console.error("Could not update Linkwarden tab menu", error);
       }
@@ -143,29 +138,13 @@ export function registerTabMenu(browser: typeof chrome) {
             .map((item) => item.id);
         const uniqueTabs = deduplicateTabs(snapshot, tab.id!);
         selectedIds = mapSelectedTabIds(uniqueTabs, selectedIds);
-        const key = `tab-picker-${crypto.randomUUID()}`;
-        await browser.storage.session.set({
-          [key]: {
-            tabs: uniqueTabs,
-            windowIds: [...new Set(snapshot.map((item) => item.windowId))],
-            groups,
-            selectedIds,
-            sourceWindowId: tab.windowId,
-          },
+        await openPicker(browser, {
+          tabs: uniqueTabs,
+          windowIds: [...new Set(snapshot.map((item) => item.windowId))],
+          groups,
+          selectedIds,
+          sourceWindowId: tab.windowId,
         });
-        try {
-          await browser.windows.create({
-            url: browser.runtime.getURL(
-              `src/pages/Picker/picker.html?key=${encodeURIComponent(key)}`
-            ),
-            type: "popup",
-            width: 960,
-            height: 720,
-          });
-        } catch (error) {
-          await browser.storage.session.remove(key);
-          throw error;
-        }
       } catch (error) {
         console.error("Could not open tab picker", error);
       }

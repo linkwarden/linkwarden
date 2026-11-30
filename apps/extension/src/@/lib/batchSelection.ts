@@ -1,32 +1,35 @@
 import { interruptedBatchItem, type BatchState } from "./batchTransfer";
-import { deduplicationKey } from "./tabCollector";
-import type { CollectedTab } from "./tabCollector";
+import {
+  deduplicationKey,
+  type LinkId,
+  type PickerLink,
+} from "./linkSelection";
 
 /** Only the picker that submitted a batch updates its selection automatically. */
-export function selectionAfterBatch(
+export function selectionAfterBatch<Id extends LinkId>(
   batch: BatchState,
-  tabs: CollectedTab[],
+  links: PickerLink<Id>[],
   pickerId: string
-): Set<number> | undefined {
+): Set<Id> | undefined {
   if (batch.pickerId !== pickerId || batch.status === "running") return;
-  return batch.status === "complete" ? new Set() : unsentTabIds(batch, tabs);
+  return batch.status === "complete" ? new Set() : unsentLinkIds(batch, links);
 }
 
-export function unsentTabIds(
+export function unsentLinkIds<Id extends LinkId>(
   batch: BatchState,
-  tabs: CollectedTab[]
-): Set<number> {
+  links: PickerLink<Id>[]
+): Set<Id> {
   const firstUnsent =
     batch.results.length + (interruptedBatchItem(batch) ? 1 : 0);
   const urls = new Set(
     batch.items.slice(firstUnsent).map((item) => deduplicationKey(item.url))
   );
   return new Set(
-    tabs
-      .filter((tab) => {
-        const key = deduplicationKey(tab.url);
+    links
+      .filter((link) => {
+        const key = deduplicationKey(link.url);
         return key !== null && urls.has(key);
       })
-      .map((tab) => tab.id)
+      .map((link) => link.id)
   );
 }

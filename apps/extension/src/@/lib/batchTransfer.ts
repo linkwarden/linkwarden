@@ -7,9 +7,11 @@ export type BatchItem = {
   groupName?: string;
   groupColor?: string;
   windowLabel?: string;
+  folderPath?: string;
 };
 export type BatchRequest = {
   pickerId: string;
+  source?: "bookmarks";
   items: BatchItem[];
   collection: { name: string; id?: number; ownerId?: number };
   tags: { name: string; id?: number }[];
@@ -28,6 +30,17 @@ export type BatchState = BatchRequest & {
   scheduledAt: number;
   error?: string;
 };
+
+/** A newly opened window restores active transfers and results that need attention. */
+export function restoreBatch(
+  batch: BatchState | undefined
+): BatchState | undefined {
+  if (
+    batch?.status !== "complete" ||
+    batch.results.some((result) => result.status === "failed")
+  )
+    return batch;
+}
 
 /** A stopped batch can retain the index of a request whose outcome is unknown. */
 export function interruptedBatchItem(batch: BatchState): BatchItem | undefined {

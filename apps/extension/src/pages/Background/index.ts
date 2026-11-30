@@ -1,5 +1,6 @@
 import { registerBatchTransfer } from "./batchTransfer";
 import { registerTabMenu } from "./tabMenu";
+import { registerBookmarkMenu } from "./bookmarkMenu";
 import {
   getBrowser,
   getCurrentTabInfo,
@@ -37,6 +38,7 @@ type OnInputEnteredDisposition = `${chrome.omnibox.OnInputEnteredDisposition}`;
 const browser = getBrowser();
 
 registerTabMenu(browser);
+registerBookmarkMenu(browser);
 registerBatchTransfer(browser);
 
 // This is the main functions that will be called when a bookmark is created, update or deleted

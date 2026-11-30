@@ -365,52 +365,16 @@ button:disabled {
   justify-content: center;
   padding: 20px;
 }
-.preview {
-  background: #fff;
-  color: #202331;
-  border-radius: 12px;
-  padding: 24px;
-  width: min(700px, 100%);
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.preview h2,
-.preview p {
-  margin: 0;
-}
-.preview-list {
-  overflow: auto;
-}
-.preview-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 0;
-  border-bottom: 1px solid #e8eaf0;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-}
-.preview-row span {
-  color: #687187;
-}
-.preview button {
-  align-self: flex-end;
-}
-:root[data-theme="dark"] .selected-summary,
-:root[data-theme="dark"] .preview {
+:root[data-theme="dark"] .selected-summary {
   background: #222530;
   color: #e9eaf1;
   border-color: #393e4d;
 }
 :root[data-theme="dark"] th,
-:root[data-theme="dark"] td,
-:root[data-theme="dark"] .preview-row {
+:root[data-theme="dark"] td {
   border-color: #393e4d;
 }
 :root[data-theme="dark"] .summary-url,
-:root[data-theme="dark"] .preview-row span,
 :root[data-theme="dark"] .selected-summary p,
 :root[data-theme="dark"] .selected-summary h2 span,
 :root[data-theme="dark"] th {
@@ -463,20 +427,6 @@ button:disabled {
   border-radius: 6px;
   color: inherit;
   background: transparent;
-}
-.preview-actions {
-  align-self: flex-end;
-}
-.preview-actions button {
-  align-self: auto;
-}
-.preview progress {
-  width: 100%;
-  accent-color: #5b5ce2;
-}
-
-.actions {
-  justify-content: flex-end;
 }
 .processing-view header h1 {
   margin-bottom: 12px;
@@ -671,4 +621,28 @@ button:disabled {
   color: #737d91;
   font-size: 12px;
   padding: 6px 0;
+}
+
+.summary-scroll.bookmark-columns th:nth-child(2),
+.processing-table-scroll.bookmark-columns th:nth-child(2) {
+  width: 25%;
+}
+.summary-scroll.bookmark-columns th:nth-child(3),
+.processing-table-scroll.bookmark-columns th:nth-child(3) {
+  width: 35%;
+}
+.bookmark-folders {
+  padding: 10px 14px;
+}
+.bookmark-folder {
+  margin: 4px 0;
+}
+.bookmark-folder .bookmark-folder {
+  padding-left: 12px;
+}
+.bookmark-folder .group-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

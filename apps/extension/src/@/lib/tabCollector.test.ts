@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { deduplicationKey } from "./linkSelection";
 import {
   deduplicateTabs,
-  deduplicationKey,
   mapSelectedTabIds,
   TabCollector,
 } from "./tabCollector";
