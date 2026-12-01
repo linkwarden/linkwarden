@@ -66,11 +66,12 @@ jobs:
                 break;
               }
 
+              // A comment reopens the issue (see reopen-issues-on-comment.yml)
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: issue.number,
-                body: "This issue hasn't had any activity in 30 days, so it's been closed automatically. If this is still relevant in the latest version, feel free to reopen this issue or open a new one."
+                body: "This issue hasn't had any activity in 30 days, so it's been closed automatically. If this is still relevant in the latest version, feel free to comment here and I'll reopen it, or open a new issue."
               });
               await pause();
 

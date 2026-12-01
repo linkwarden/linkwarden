@@ -1,0 +1,47 @@
+name: Reopen Issues on Comment
+
+# GitHub only lets people without write access reopen issues they closed
+# themselves, so a comment on an issue close-inactive-issues.yml closed reopens it.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  reopen-issue:
+    # Comments on open issues and on pull requests don't need a runner
+    if: github.repository == 'linkwarden/linkwarden' && github.event.issue.state == 'closed' && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reopen the issue if it was closed for inactivity
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const comment = context.payload.comment;
+
+            // Maintainers can reopen issues themselves, and their comments on closed
+            // issues (like "this is fixed now") shouldn't reopen them.
+            if (['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)) return;
+            if (comment.user.type === 'Bot') return;
+
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.issue.number
+            });
+
+            // Only issues close-inactive-issues.yml closed, not ones a maintainer closed
+            if (issue.state !== 'closed') return;
+            if (issue.state_reason !== 'not_planned') return;
+            if (issue.closed_by?.login !== 'github-actions[bot]') return;
+
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'open'
+            });
+
+            core.info(`Reopened #${issue.number}.`);
