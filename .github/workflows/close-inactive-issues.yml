@@ -1,0 +1,89 @@
+name: Close Inactive Issues
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Runs daily at 00:00 UTC
+  workflow_dispatch: # Allows manual runs from the Actions tab
+
+# A manual run started during the nightly one waits for it instead of
+# commenting on the same issues twice.
+concurrency:
+  group: close-inactive-issues
+
+permissions:
+  issues: write
+
+jobs:
+  close-inactive-issues:
+    if: github.repository == 'linkwarden/linkwarden'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment on and close issues with no activity for 30 days
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const cutoffDate = new Date();
+            cutoffDate.setDate(cutoffDate.getDate() - 30);
+
+            // Issues with one of these labels, or with no labels at all (blank
+            // issues), get closed. Feature requests and the rest stay open.
+            const labelsToClose = ['bug', 'question', 'installation'];
+
+            // GitHub allows about 80 comments and edits a minute and 500 an hour,
+            // so a run paces itself and leaves anything past this many issues for
+            // the next night.
+            const maxIssuesPerRun = 200;
+            const pause = () => new Promise((resolve) => setTimeout(resolve, 1000));
+
+            // Least recently active first, so those go first when a run hits the cap
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              sort: 'updated',
+              direction: 'asc',
+              per_page: 100
+            });
+
+            let closed = 0;
+
+            for (const issue of issues) {
+              // GitHub's issues API also returns pull requests; skip them
+              if (issue.pull_request) continue;
+
+              const labels = issue.labels.map((label) =>
+                typeof label === 'string' ? label : label.name
+              );
+              const isBlank = labels.length === 0;
+              if (!isBlank && !labels.some((label) => labelsToClose.includes(label))) continue;
+
+              // Comments, edits, label changes and reopening all move updated_at
+              const lastActivity = new Date(issue.updated_at);
+              if (!(lastActivity < cutoffDate)) continue;
+
+              if (closed === maxIssuesPerRun) {
+                core.info(`Reached ${maxIssuesPerRun} issues, leaving the rest for the next run.`);
+                break;
+              }
+
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: "This issue hasn't had any activity in 30 days, so it's been closed automatically. If this is still relevant in the latest version, feel free to reopen this issue or open a new one."
+              });
+              await pause();
+
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'not_planned'
+              });
+              await pause();
+
+              closed++;
+            }
+
+            core.info(`Closed ${closed} inactive issues.`);
