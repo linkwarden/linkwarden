@@ -7,7 +7,7 @@ assignees: ''
 
 ---
 
-<!-- You can also get help with installation in the Discord: https://discord.linkwarden.app -->
+<!-- You can also get help with installation on our Discord server: https://discord.linkwarden.app -->
 
 **Describe the problem**
 A clear and concise description of what's going wrong.
