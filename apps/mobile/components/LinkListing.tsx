@@ -11,6 +11,7 @@ import {
 import * as FileSystem from "expo-file-system/legacy";
 import { decode } from "html-entities";
 import { LinkIncludingShortenedCollectionAndTags } from "@linkwarden/types/global";
+import { getImageFormatFromPath } from "@linkwarden/types/imageFormats";
 import { ArchivedFormat } from "@linkwarden/types/global";
 import getFormatBasedOnPreference from "@linkwarden/lib/getFormatBasedOnPreference";
 import getOriginalFormat from "@linkwarden/lib/getOriginalFormat";
@@ -86,6 +87,8 @@ const LinkListing = ({ link, dashboard }: Props) => {
       },
     });
   }, [auth.instance, auth.session, link.id, link.preview, link.updatedAt]);
+
+  const imageFormat = getImageFormatFromPath(link.image);
 
   return (
     <ContextMenu.Root>
@@ -308,16 +311,12 @@ const LinkListing = ({ link, dashboard }: Props) => {
                   <ContextMenu.ItemTitle>Webpage</ContextMenu.ItemTitle>
                 </ContextMenu.Item>
               )}
-              {formatAvailable(link, "image") && (
+              {imageFormat && (
                 <ContextMenu.Item
                   key="preserved-formats-screenshot"
                   onSelect={() =>
                     router.navigate(
-                      `/links/${link.id}?format=${
-                        link.image?.endsWith(".png")
-                          ? ArchivedFormat.png
-                          : ArchivedFormat.jpeg
-                      }`
+                      `/links/${link.id}?format=${imageFormat.format}`
                     )
                   }
                 >

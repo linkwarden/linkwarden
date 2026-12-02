@@ -3,6 +3,10 @@ import {
   CollectionIncludingMembersAndLinkCount,
   LinkIncludingShortenedCollectionAndTags,
 } from "@linkwarden/types/global";
+import {
+  getImageFormatFromPath,
+  isImageFormat,
+} from "@linkwarden/types/imageFormats";
 import React, { useEffect, useState } from "react";
 import {
   DropdownMenu,
@@ -106,6 +110,8 @@ const PreservationNavbar = ({ link, format, className }: Props) => {
     }
   };
 
+  const imageFormat = getImageFormatFromPath(link?.image);
+
   return (
     <>
       <div
@@ -198,26 +204,21 @@ const PreservationNavbar = ({ link, format, className }: Props) => {
                 {t("webpage")}
               </DropdownMenuCheckboxItem>
             )}
-            {formatAvailable(link, "image") && (
+            {imageFormat && (
               <DropdownMenuCheckboxItem
                 onSelect={() =>
                   router.push(
                     {
                       query: {
                         ...router.query,
-                        format: link?.image?.endsWith(".png")
-                          ? ArchivedFormat.png
-                          : ArchivedFormat.jpeg,
+                        format: imageFormat.format,
                       },
                     },
                     undefined,
                     { shallow: true }
                   )
                 }
-                checked={
-                  format === ArchivedFormat.png ||
-                  format === ArchivedFormat.jpeg
-                }
+                checked={isImageFormat(format)}
               >
                 {t("screenshot")}
               </DropdownMenuCheckboxItem>

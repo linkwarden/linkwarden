@@ -20,7 +20,9 @@ const nextConfig = {
   env: {
     version,
   },
-  webpack(config, { dev, webpack }) {
+  webpack(config, { dev, isServer, webpack }) {
+    if (isServer) config.externals.push({ sharp: "commonjs sharp" });
+
     config.resolve.fallback = {
       ...config.resolve.fallback,
       fs: false,

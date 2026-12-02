@@ -12,7 +12,13 @@ import { UsersAndCollections } from "@linkwarden/prisma/client";
 import { UploadFileSchema } from "@linkwarden/lib/schemaValidation";
 import isDemoMode from "@/lib/api/isDemoMode";
 import getSuffixFromFormat from "@/lib/shared/getSuffixFromFormat";
+import getAllowedMimeTypes from "@/lib/api/archives/getAllowedMimeTypes";
 import { ArchivedFormat } from "@linkwarden/types/global";
+import {
+  getImageFormatFromPath,
+  imageMimeTypes,
+  isImageFormat,
+} from "@linkwarden/types/imageFormats";
 
 export const config = {
   api: {
@@ -182,15 +188,17 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
     return res.status(400).json({ response: "Link not found." });
   }
 
-  // Ensure if the png already exists, the user is not trying to upload a jpeg (and vice versa)
+  const existingImageFormat = getImageFormatFromPath(link.image)?.format;
+
   if (
-    ((link.image?.endsWith("jpeg") && format === ArchivedFormat.png) ||
-      (link.image?.endsWith("png") && format === ArchivedFormat.jpeg)) &&
+    existingImageFormat !== undefined &&
+    existingImageFormat !== format &&
+    isImageFormat(format) &&
     !isPreview
   ) {
     return res
       .status(400)
-      .json({ response: "PNG or JPEG file already exists." });
+      .json({ response: "An image in a different format already exists." });
   }
 
   try {
@@ -229,16 +237,9 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       }
 
       // Check file type and size
-      const allowedMIMETypesByFormat: Record<number, string[]> = {
-        [ArchivedFormat.png]: ["image/png"],
-        [ArchivedFormat.jpeg]: ["image/jpg", "image/jpeg"],
-        [ArchivedFormat.pdf]: ["application/pdf"],
-        [ArchivedFormat.monolith]: ["text/html"],
-      };
-
       const allowedMIMETypes = isPreview
-        ? ["image/png", "image/jpg", "image/jpeg"]
-        : allowedMIMETypesByFormat[format] ?? [];
+        ? imageMimeTypes
+        : getAllowedMimeTypes(format);
 
       const fileBuffer = validateFile(
         files.file[0],

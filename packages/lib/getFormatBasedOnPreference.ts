@@ -2,6 +2,7 @@ import {
   ArchivedFormat,
   LinkIncludingShortenedCollectionAndTags,
 } from "@linkwarden/types/global";
+import { getImageFormatFromPath } from "@linkwarden/types/imageFormats";
 
 // Don't use prisma client's LinksRouteTo, it'll crash in production (React Native)
 type LinksRouteTo =
@@ -33,11 +34,7 @@ const getFormatBasedOnPreference = ({
 
     return ArchivedFormat.readability;
   } else if (preference === "SCREENSHOT" || link.type === "image") {
-    if (!link.image || link.image === "unavailable") return null;
-
-    return link?.image?.endsWith("png")
-      ? ArchivedFormat.png
-      : ArchivedFormat.jpeg;
+    return getImageFormatFromPath(link.image)?.format ?? null;
   } else if (preference === "MONOLITH") {
     if (!link.monolith || link.monolith === "unavailable") return null;
 

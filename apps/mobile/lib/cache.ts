@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import NetInfo from "@react-native-community/netinfo";
 import { ArchivedFormat, MobileAuth } from "@linkwarden/types/global";
+import { ImageExtension, imageFormats } from "@linkwarden/types/imageFormats";
 import getPreservedFormatUrl from "@linkwarden/lib/getPreservedFormatUrl";
 import { customHeadersFor } from "@/lib/customHeaders";
 import { queryPersister } from "@/lib/queryPersister";
@@ -80,8 +81,7 @@ export const loadCacheOrFetch = async <T = string>({
 export type CacheFormat =
   | "readable"
   | "webpage"
-  | "jpeg"
-  | "png"
+  | ImageExtension
   | "pdf"
   | "preview";
 
@@ -100,14 +100,6 @@ export const getCachePathForFormat = (
         FileSystem.documentDirectory +
         `archivedData/webpage/link_${linkId}.html`
       );
-    case "jpeg":
-      return (
-        FileSystem.documentDirectory + `archivedData/jpeg/link_${linkId}.jpeg`
-      );
-    case "png":
-      return (
-        FileSystem.documentDirectory + `archivedData/png/link_${linkId}.png`
-      );
     case "pdf":
       return (
         FileSystem.documentDirectory + `archivedData/pdf/link_${linkId}.pdf`
@@ -116,6 +108,11 @@ export const getCachePathForFormat = (
       return (
         FileSystem.documentDirectory +
         `archivedData/previews/link_${linkId}.jpg`
+      );
+    default:
+      return (
+        FileSystem.documentDirectory +
+        `archivedData/${format}/link_${linkId}.${format}`
       );
   }
 };
@@ -280,18 +277,16 @@ export const fetchFormatToCache = async ({
   const prev = await FileSystem.getInfoAsync(filePath);
   const prevSize = prev.exists ? (prev as any).size ?? 0 : 0;
 
-  const archivedFormat =
-    format === "readable"
+  const imageFormat = imageFormats.find((f) => f.extension === format);
+  const archivedFormat = imageFormat
+    ? imageFormat.format
+    : format === "readable"
       ? ArchivedFormat.readability
       : format === "webpage"
         ? ArchivedFormat.monolith
-        : format === "jpeg"
-          ? ArchivedFormat.jpeg
-          : format === "png"
-            ? ArchivedFormat.png
-            : format === "pdf"
-              ? ArchivedFormat.pdf
-              : ArchivedFormat.jpeg;
+        : format === "pdf"
+          ? ArchivedFormat.pdf
+          : ArchivedFormat.jpeg;
 
   const previewSuffix =
     format === "preview" ? `&preview=true&updatedAt=${link.updatedAt}` : "";
@@ -399,7 +394,13 @@ export const clearCache = async () => {
 export const deleteLinkCache = async (linkId: number) => {
   await Promise.all(
     (
-      ["readable", "webpage", "jpeg", "png", "pdf", "preview"] as CacheFormat[]
+      [
+        "readable",
+        "webpage",
+        ...imageFormats.map((f) => f.extension),
+        "pdf",
+        "preview",
+      ] as CacheFormat[]
     ).map((format) =>
       FileSystem.deleteAsync(getCachePathForFormat(linkId, format), {
         idempotent: true,

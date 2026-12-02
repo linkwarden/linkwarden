@@ -1,4 +1,5 @@
 import { ArchivedFormat, TokenExpiry } from "@linkwarden/types/global";
+import { imageMimeTypes } from "@linkwarden/types/imageFormats";
 import {
   AiTaggingMethod,
   LinksRouteTo,
@@ -189,9 +190,7 @@ export const UpdateLinkOrderSchema = z.object({
 export type UpdateLinkOrderSchemaType = z.infer<typeof UpdateLinkOrderSchema>;
 
 const ACCEPTED_TYPES = [
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
+  ...imageMimeTypes,
   "application/pdf",
   "text/plain",
   "text/html",

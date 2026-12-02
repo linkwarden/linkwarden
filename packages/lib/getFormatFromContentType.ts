@@ -1,12 +1,11 @@
 import { ArchivedFormat } from "@linkwarden/types/global";
+import { getImageFormatFromMimeType } from "@linkwarden/types/imageFormats";
 
 const getFormatFromContentType = (contentType: string): ArchivedFormat => {
+  const imageFormat = getImageFormatFromMimeType(contentType);
+  if (imageFormat) return imageFormat.format;
+
   switch (contentType) {
-    case "image/jpg":
-    case "image/jpeg":
-      return ArchivedFormat.jpeg;
-    case "image/png":
-      return ArchivedFormat.png;
     case "application/pdf":
       return ArchivedFormat.pdf;
     case "text/html":

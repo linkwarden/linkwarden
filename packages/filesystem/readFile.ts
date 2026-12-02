@@ -7,14 +7,18 @@ import {
 import fs from "fs";
 import path from "path";
 import s3Client from "./s3Client";
+import {
+  getImageFormatFromPath,
+  ImageMimeType,
+} from "@linkwarden/types/imageFormats";
 
 type ReturnContentTypes =
   | "text/plain"
   | "text/html"
-  | "image/jpeg"
-  | "image/png"
+  | ImageMimeType
   | "application/pdf"
-  | "application/json";
+  | "application/json"
+  | "application/octet-stream";
 
 export async function readFile(filePath: string) {
   let contentType: ReturnContentTypes;
@@ -54,15 +58,14 @@ export async function readFile(filePath: string) {
 
         if (filePath.endsWith(".pdf")) {
           contentType = "application/pdf";
-        } else if (filePath.endsWith(".png")) {
-          contentType = "image/png";
         } else if (filePath.endsWith("_readability.json")) {
           contentType = "application/json";
         } else if (filePath.endsWith(".html")) {
           contentType = "text/html";
         } else {
-          // if (filePath.endsWith(".jpg"))
-          contentType = "image/jpeg";
+          contentType =
+            getImageFormatFromPath(filePath)?.mimeType ??
+            "application/octet-stream";
         }
         returnObject = { file: data as Buffer, contentType, status: 200 };
       }
@@ -88,15 +91,14 @@ export async function readFile(filePath: string) {
 
     if (filePath.endsWith(".pdf")) {
       contentType = "application/pdf";
-    } else if (filePath.endsWith(".png")) {
-      contentType = "image/png";
     } else if (filePath.endsWith("_readability.json")) {
       contentType = "application/json";
     } else if (filePath.endsWith(".html")) {
       contentType = "text/html";
     } else {
-      // if (filePath.endsWith(".jpg"))
-      contentType = "image/jpeg";
+      contentType =
+        getImageFormatFromPath(filePath)?.mimeType ??
+        "application/octet-stream";
     }
 
     if (!fs.existsSync(creationPath))

@@ -1,5 +1,6 @@
 import { moveFile } from "./moveFile";
 import { removeFile } from "./removeFile";
+import { imageExtensions } from "@linkwarden/types/imageFormats";
 
 const removeFiles = async (linkId: number, collectionId: number) => {
   // PDF
@@ -7,15 +8,13 @@ const removeFiles = async (linkId: number, collectionId: number) => {
     filePath: `archives/${collectionId}/${linkId}.pdf`,
   });
   // Images
-  await removeFile({
-    filePath: `archives/${collectionId}/${linkId}.png`,
-  });
-  await removeFile({
-    filePath: `archives/${collectionId}/${linkId}.jpeg`,
-  });
-  await removeFile({
-    filePath: `archives/${collectionId}/${linkId}.jpg`,
-  });
+  await Promise.all(
+    imageExtensions.map((extension) =>
+      removeFile({
+        filePath: `archives/${collectionId}/${linkId}.${extension}`,
+      })
+    )
+  );
   // HTML
   await removeFile({
     filePath: `archives/${collectionId}/${linkId}.html`,
@@ -36,19 +35,13 @@ const moveFiles = async (linkId: number, from: number, to: number) => {
     `archives/${to}/${linkId}.pdf`
   );
 
-  await moveFile(
-    `archives/${from}/${linkId}.png`,
-    `archives/${to}/${linkId}.png`
-  );
-
-  await moveFile(
-    `archives/${from}/${linkId}.jpeg`,
-    `archives/${to}/${linkId}.jpeg`
-  );
-
-  await moveFile(
-    `archives/${from}/${linkId}.jpg`,
-    `archives/${to}/${linkId}.jpg`
+  await Promise.all(
+    imageExtensions.map((extension) =>
+      moveFile(
+        `archives/${from}/${linkId}.${extension}`,
+        `archives/${to}/${linkId}.${extension}`
+      )
+    )
   );
 
   await moveFile(

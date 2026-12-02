@@ -6,6 +6,7 @@ import {
   PRESERVED_FORMAT_SCOPE,
 } from "@/lib/api/preserved/createPreservedFormatUrl";
 import { ArchivedFormat } from "@linkwarden/types/global";
+import { isImageFormat } from "@linkwarden/types/imageFormats";
 
 const getSingleValue = (value?: string | string[]) => {
   if (Array.isArray(value)) return value[0];
@@ -73,14 +74,13 @@ const getRequestHost = (req: NextApiRequest, protocol: string) => {
 const getDownloadFilename = (format: ArchivedFormat, filePath: string) => {
   const suffix = path.posix.extname(filePath) || "";
 
+  if (isImageFormat(format)) return `Screenshot${suffix}`;
+
   switch (format) {
     case ArchivedFormat.monolith:
       return "Webpage.html";
     case ArchivedFormat.pdf:
       return "PDF.pdf";
-    case ArchivedFormat.png:
-    case ArchivedFormat.jpeg:
-      return `Screenshot${suffix}`;
     case ArchivedFormat.readability:
       return "Readable.json";
     default:
