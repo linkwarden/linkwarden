@@ -46,7 +46,7 @@ export default function TagCard({
       {editMode ? (
         <Checkbox
           checked={selected}
-          className="absolute top-3 right-3 z-20 pointer-events-none"
+          className="absolute top-3 end-3 z-20 pointer-events-none"
         />
       ) : (
         <DropdownMenu>
@@ -54,7 +54,7 @@ export default function TagCard({
             <Button
               variant="ghost"
               size="icon"
-              className="absolute top-2 right-2 z-20"
+              className="absolute top-2 end-2 z-20"
               onClick={(e) => e.stopPropagation()}
             >
               <i title="More" className="bi-three-dots text-xl text-neutral" />
@@ -84,8 +84,8 @@ export default function TagCard({
           editMode ? onSelect(tag.id) : router.push(`/tags/${tag.id}`)
         }
       >
-        <h2 className="truncate leading-tight py-1 pr-8" title={tag.name}>
-          {tag.name}
+        <h2 className="truncate leading-tight py-1 pe-8" title={tag.name}>
+          <bdi>{tag.name}</bdi>
         </h2>
 
         <div className="flex justify-between items-center mt-auto">

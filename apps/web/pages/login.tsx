@@ -182,7 +182,7 @@ export default function Login({
               onChange={(e) => setForm({ ...form, password: e.target.value })}
             />
             {availableLogins.emailEnabled === "true" && (
-              <div className="w-fit ml-auto mt-1">
+              <div className="w-fit ms-auto mt-1">
                 <Link
                   href={"/forgot"}
                   className="text-neutral font-semibold"

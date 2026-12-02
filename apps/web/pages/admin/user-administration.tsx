@@ -76,7 +76,7 @@ const Page: NextPageWithLayout = () => {
           <div>
             <label
               htmlFor="search-box"
-              className="inline-flex items-center w-fit absolute left-1 pointer-events-none rounded-md p-1 text-primary"
+              className="inline-flex items-center w-fit absolute start-1 pointer-events-none rounded-md p-1 text-primary"
             >
               <i className="bi-search"></i>
             </label>
@@ -87,7 +87,7 @@ const Page: NextPageWithLayout = () => {
               placeholder={t("search_users")}
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
-              className="border border-neutral-content bg-base-200 focus:border-primary py-1 rounded-md pl-9 pr-2 w-full max-w-[15rem] md:w-[15rem] md:max-w-full duration-200 outline-none"
+              className="border border-neutral-content bg-base-200 focus:border-primary py-1 rounded-md ps-9 pe-2 w-full max-w-[15rem] md:w-[15rem] md:max-w-full duration-200 outline-none"
             />
           </div>
 

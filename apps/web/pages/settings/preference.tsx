@@ -297,7 +297,7 @@ const Page: NextPageWithLayout = () => {
                   }`}
                 >
                   <i className={`${icon} sm:text-3xl text-lg`}></i>
-                  <p className="ml-2 sm:text-xl text-lg">{label}</p>
+                  <p className="ms-2 sm:text-xl text-lg">{label}</p>
                 </span>
               </div>
             ))}
@@ -358,7 +358,7 @@ const Page: NextPageWithLayout = () => {
                 />
                 <span className="label-text">{t("disabled")}</span>
               </label>
-              <p className="text-neutral text-sm pl-5">
+              <p className="text-neutral text-sm ps-5">
                 {t("ai_tagging_disabled_desc")}
               </p>
 
@@ -377,7 +377,7 @@ const Page: NextPageWithLayout = () => {
                 />
                 <span className="label-text">{t("auto_generate_tags")}</span>
               </label>
-              <p className="text-neutral text-sm pl-5">
+              <p className="text-neutral text-sm ps-5">
                 {t("auto_generate_tags_desc")}
               </p>
 
@@ -398,7 +398,7 @@ const Page: NextPageWithLayout = () => {
                   {t("based_on_existing_tags")}
                 </span>
               </label>
-              <p className="text-neutral text-sm pl-5">
+              <p className="text-neutral text-sm ps-5">
                 {t("based_on_existing_tags_desc")}
               </p>
 
@@ -421,7 +421,7 @@ const Page: NextPageWithLayout = () => {
                   {t("based_on_predefined_tags")}
                 </span>
               </label>
-              <div className="pl-5">
+              <div className="ps-5">
                 <p className="text-neutral text-sm mb-2">
                   {t("based_on_predefined_tags_desc")}
                 </p>

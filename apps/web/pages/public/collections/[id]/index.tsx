@@ -118,7 +118,9 @@ export default function PublicCollections() {
         <div className="lg:w-3/4 max-w-[1500px] w-full mx-auto p-5 bg">
           <div className="flex justify-between gap-2">
             <div className="w-full">
-              <p className="text-4xl font-thin mb-2 mt-10">{collection.name}</p>
+              <p className="text-4xl font-thin mb-2 mt-10">
+                <bdi>{collection.name}</bdi>
+              </p>
 
               <div className="mt-3">
                 <div className={`min-w-[15rem]`}>
@@ -143,14 +145,14 @@ export default function PublicCollections() {
                               key={i}
                               src={e.user.image ? e.user.image : undefined}
                               name={e.user.name}
-                              className="-ml-3"
+                              className="-ms-3"
                             />
                           );
                         })
                         .slice(0, 3)}
                       {collection.members.length - 3 > 0 && (
                         <div
-                          className={`avatar drop-shadow-md placeholder -ml-3`}
+                          className={`avatar drop-shadow-md placeholder -ms-3`}
                         >
                           <div className="bg-base-100 text-neutral rounded-full w-8 h-8 ring-2 ring-neutral-content">
                             <span>+{collection.members.length - 3}</span>
@@ -180,7 +182,9 @@ export default function PublicCollections() {
                 </div>
               </div>
 
-              <p className="mt-5">{collection.description}</p>
+              <p dir="auto" className="mt-5">
+                {collection.description}
+              </p>
             </div>
 
             <div className="flex flex-col gap-2 items-center mt-10 min-w-fit">
@@ -285,7 +289,7 @@ export default function PublicCollections() {
                           } duration-100 py-1 px-2 cursor-pointer flex items-center gap-2 rounded-md h-8`}
                         >
                           <i className="bi-hash text-xl text-primary drop-shadow"></i>
-                          <p className="truncate pr-3">{e}</p>
+                          <p className="truncate pe-3">{e}</p>
                         </div>
                       </button>
                     );

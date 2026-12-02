@@ -334,7 +334,7 @@ const renderItem = (
       >
         <Link
           href={item.data.viewAllHref}
-          className="flex items-center h-7 pl-5 pr-2 rounded-md text-xs text-neutral hover:bg-neutral/20 duration-100"
+          className="flex items-center h-7 ps-5 pe-2 rounded-md text-xs text-neutral hover:bg-neutral/20 duration-100"
         >
           {item.data.label}
         </Link>
@@ -366,7 +366,7 @@ const renderItem = (
               : droppableActive
                 ? "select-none"
                 : "hover:bg-neutral/20",
-            "relative duration-100 flex items-center pr-2 rounded-md"
+            "relative duration-100 flex items-center pe-2 rounded-md"
           )}
         >
           {Dropdown(item as ExtendedTreeItem, onExpand, onCollapse)}
@@ -377,7 +377,7 @@ const renderItem = (
             {...provided.dragHandleProps}
           >
             <div
-              className={`cursor-pointer flex items-center gap-2 w-full pl-5 rounded-md`}
+              className={`cursor-pointer flex items-center gap-2 w-full ps-5 rounded-md`}
             >
               {collection.icon ? (
                 <Icon
@@ -385,7 +385,7 @@ const renderItem = (
                   size={28}
                   weight={(collection.iconWeight || "regular") as IconWeight}
                   color={collection.color}
-                  className="-mr-[0.15rem]"
+                  className="-me-[0.15rem]"
                 />
               ) : (
                 <i
@@ -394,7 +394,9 @@ const renderItem = (
                 ></i>
               )}
 
-              <p className="truncate w-full text-xs">{collection.name}</p>
+              <p className="truncate w-full text-xs">
+                <bdi>{collection.name}</bdi>
+              </p>
 
               {collection.isPublic && (
                 <i
@@ -425,16 +427,16 @@ const Dropdown = (
   return item.isExpanded ? (
     <button
       onClick={() => onCollapse(item.id)}
-      className="absolute left-0.5 top-1/2 -translate-y-1/2 flex items-center justify-center"
+      className="absolute start-0.5 top-1/2 -translate-y-1/2 flex items-center justify-center"
     >
       <div className="bi-caret-down-fill opacity-50 hover:opacity-100 duration-200"></div>
     </button>
   ) : (
     <button
       onClick={() => onExpand(item.id)}
-      className="absolute left-0.5 top-1/2 -translate-y-1/2 flex items-center justify-center"
+      className="absolute start-0.5 top-1/2 -translate-y-1/2 flex items-center justify-center"
     >
-      <div className="bi-caret-right-fill opacity-40 hover:opacity-100 duration-200"></div>
+      <div className="bi-caret-right-fill rtl:-scale-x-100 opacity-40 hover:opacity-100 duration-200"></div>
     </button>
   );
 };

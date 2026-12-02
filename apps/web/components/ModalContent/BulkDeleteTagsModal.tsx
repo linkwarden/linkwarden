@@ -63,7 +63,7 @@ export default function BulkDeleteTagsModal({
               })}
         </p>
 
-        <Button className="ml-auto" variant="destructive" onClick={deleteTag}>
+        <Button className="ms-auto" variant="destructive" onClick={deleteTag}>
           <i className="bi-trash text-xl" />
           {t("delete")}
         </Button>

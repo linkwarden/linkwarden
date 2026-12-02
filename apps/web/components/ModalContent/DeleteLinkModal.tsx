@@ -53,7 +53,7 @@ export default function DeleteLinkModal({ onClose, activeLink }: Props) {
           </span>
         </div>
 
-        <Button className="ml-auto" variant="destructive" onClick={submit}>
+        <Button className="ms-auto" variant="destructive" onClick={submit}>
           <i className="bi-trash text-xl" />
           {t("delete")}
         </Button>

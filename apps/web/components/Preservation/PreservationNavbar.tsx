@@ -117,7 +117,7 @@ const PreservationNavbar = ({ link, format, className }: Props) => {
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" asChild>
             <Link href={`/dashboard`}>
-              <i className="bi-chevron-left text-lg text-neutral" />
+              <i className="bi-chevron-left text-lg text-neutral rtl:inline-block rtl:-scale-x-100" />
             </Link>
           </Button>
           {format === ArchivedFormat.readability ? (

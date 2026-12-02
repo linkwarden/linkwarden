@@ -438,7 +438,7 @@ export default function ReadableView({ link }: Props) {
         )}
       >
         <div className="reader-view">
-          <h1>
+          <h1 dir="auto">
             {unescapeString(link?.name || link?.description || link?.url || "")}
           </h1>
         </div>
@@ -475,6 +475,7 @@ export default function ReadableView({ link }: Props) {
               >
                 <div
                   id="readable-view"
+                  dir="auto"
                   className="line-break px-1 reader-view read-only"
                   style={{ contentVisibility: "auto" }}
                   dangerouslySetInnerHTML={{ __html: highlightedHtml }}

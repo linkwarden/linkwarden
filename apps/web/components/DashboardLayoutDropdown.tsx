@@ -392,7 +392,7 @@ function DraggableListItem({
                   : section.type === "PINNED_LINKS"
                     ? "pin"
                     : "folder-fill"
-            } ${section.type !== "COLLECTION" ? "text-primary" : ""} mr-1`}
+            } ${section.type !== "COLLECTION" ? "text-primary" : ""} me-1`}
             style={
               section.type === "COLLECTION" ? { color: section.color } : {}
             }

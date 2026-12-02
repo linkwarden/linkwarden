@@ -170,7 +170,7 @@ export default function Sidebar({
                 leaveFrom="transform opacity-100 translate-y-0"
                 leaveTo="transform opacity-0 -translate-y-3"
               >
-                <div className="pl-4">
+                <div className="ps-4">
                   <CollectionListing />
                 </div>
               </Transition>
@@ -196,7 +196,7 @@ export default function Sidebar({
                 leaveFrom="transform opacity-100 translate-y-0"
                 leaveTo="transform opacity-0 -translate-y-3"
               >
-                <div className="pl-4 flex flex-col gap-1">
+                <div className="ps-4 flex flex-col gap-1">
                   {isLoading ? (
                     <div className="flex flex-col gap-4">
                       <div className="skeleton h-4 w-full"></div>

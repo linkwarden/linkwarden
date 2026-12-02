@@ -225,7 +225,7 @@ export default function EditCollectionSharingModal({
                         name={collectionOwner.name}
                       />
                     </div>
-                    <div className={"grow ml-2"}>
+                    <div className={"grow ms-2"}>
                       <p className="text-sm font-semibold">
                         {collectionOwner.name}
                       </p>
@@ -278,7 +278,7 @@ export default function EditCollectionSharingModal({
                             src={e.user.image ? e.user.image : undefined}
                             name={e.user.name}
                           />
-                          <div className="ml-2">
+                          <div className="ms-2">
                             <p className="text-sm font-semibold">
                               {e.user.name}
                             </p>
@@ -395,7 +395,7 @@ export default function EditCollectionSharingModal({
         {permissions === true && !isPublicRoute && (
           <Button
             variant="primary"
-            className="w-fit ml-auto mt-3"
+            className="w-fit ms-auto mt-3"
             onClick={submit}
           >
             {t("save_changes")}

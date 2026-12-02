@@ -48,7 +48,7 @@ export default function DeleteTagModal({ onClose, activeTag }: Props) {
       <div className="flex flex-col gap-3">
         <p>{t("tag_deletion_confirmation_message")}</p>
 
-        <Button className="ml-auto" variant="destructive" onClick={submit}>
+        <Button className="ms-auto" variant="destructive" onClick={submit}>
           <i className="bi-trash text-xl" />
           {t("delete")}
         </Button>

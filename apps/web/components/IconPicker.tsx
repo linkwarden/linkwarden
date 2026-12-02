@@ -68,7 +68,7 @@ const IconPicker = ({
           onClose={() => setIconPicker(false)}
           className={clsx(
             className,
-            alignment || "lg:-translate-x-1/3 top-20 left-0"
+            alignment || "lg:-translate-x-1/3 top-20 start-0"
           )}
         />
       )}

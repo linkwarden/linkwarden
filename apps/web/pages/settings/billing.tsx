@@ -127,7 +127,7 @@ const Page: NextPageWithLayout = () => {
           </div>
 
           <div className="flex items-center gap-2 w-full rounded-md h-8 mt-5">
-            <p className="truncate w-full pr-7 text-3xl font-thin">
+            <p className="truncate w-full pe-7 text-3xl font-thin">
               {t("manage_seats")}
             </p>
           </div>
@@ -138,7 +138,7 @@ const Page: NextPageWithLayout = () => {
             <div>
               <label
                 htmlFor="search-box"
-                className="inline-flex items-center w-fit absolute left-1 pointer-events-none rounded-md p-1 text-primary"
+                className="inline-flex items-center w-fit absolute start-1 pointer-events-none rounded-md p-1 text-primary"
               >
                 <i className="bi-search"></i>
               </label>
@@ -161,7 +161,7 @@ const Page: NextPageWithLayout = () => {
                     );
                   }
                 }}
-                className="border border-neutral-content bg-base-200 focus:border-primary py-1 rounded-md pl-9 pr-2 w-full max-w-[15rem] md:w-[15rem] md:max-w-full duration-200 outline-none"
+                className="border border-neutral-content bg-base-200 focus:border-primary py-1 rounded-md ps-9 pe-2 w-full max-w-[15rem] md:w-[15rem] md:max-w-full duration-200 outline-none"
               />
             </div>
 
@@ -252,7 +252,7 @@ const Page: NextPageWithLayout = () => {
                               size="icon"
                               onMouseDown={(e) => e.preventDefault()}
                               title={t("more")}
-                              className="ml-auto block"
+                              className="ms-auto block"
                             >
                               <i
                                 className={

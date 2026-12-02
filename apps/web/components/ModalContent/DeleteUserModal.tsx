@@ -60,7 +60,7 @@ export default function DeleteUserModal({ onClose, userId }: Props) {
           </div>
         )}
 
-        <Button className="ml-auto" variant="destructive" onClick={submit}>
+        <Button className="ms-auto" variant="destructive" onClick={submit}>
           <i className="bi-trash text-xl" />
           {isAdmin ? t("delete_confirmation") : t("confirm")}
         </Button>

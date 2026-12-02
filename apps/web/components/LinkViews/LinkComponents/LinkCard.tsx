@@ -136,7 +136,7 @@ function LinkCard({
                 {show.preserved_formats &&
                   link.type === "url" &&
                   atLeastOneFormatAvailable(link) && (
-                    <div className="absolute bottom-0 right-0 m-2 bg-base-200 bg-opacity-60 px-1 rounded-md">
+                    <div className="absolute bottom-0 end-0 m-2 bg-base-200 bg-opacity-60 px-1 rounded-md">
                       <LinkFormats link={link} />
                     </div>
                   )}
@@ -149,7 +149,7 @@ function LinkCard({
             <div className="p-3 flex flex-col gap-2">
               {show.name && (
                 <p className="truncate w-full text-primary text-sm">
-                  {unescapeString(link.name)}
+                  <bdi>{unescapeString(link.name)}</bdi>
                 </p>
               )}
 
@@ -191,7 +191,7 @@ function LinkCard({
           setLinkModal={(e) => setLinkModal(e)}
           scriptWarningUrl={scriptWarningUrl}
           setScriptWarningUrl={(url) => setScriptWarningUrl(url)}
-          className="absolute top-3 right-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
+          className="absolute top-3 end-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
         />
         {!isPublicRoute && <LinkPin link={link} />}
       </div>

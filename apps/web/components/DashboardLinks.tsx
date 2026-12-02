@@ -40,15 +40,19 @@ export function DashboardLinks({
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const [showLeftFade, setShowLeftFade] = useState(false);
-  const [showRightFade, setShowRightFade] = useState(false);
+  const [showStartFade, setShowStartFade] = useState(false);
+  const [showEndFade, setShowEndFade] = useState(false);
 
   const updateScrollState = () => {
     const el = scrollRef.current;
     if (!el) return;
 
-    setShowLeftFade(el.scrollLeft > 0);
-    setShowRightFade(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    // scrollLeft is negative in right-to-left layouts, so measure the
+    // distance from the start edge instead
+    const scrolled = Math.abs(el.scrollLeft);
+
+    setShowStartFade(scrolled > 0);
+    setShowEndFade(el.scrollWidth - el.clientWidth - scrolled > 1);
   };
 
   useEffect(() => {
@@ -84,14 +88,14 @@ export function DashboardLinks({
       </div>
       <div
         className={cn(
-          "absolute left-0 inset-y-0 w-6 bg-gradient-to-r from-base-100 to-transparent pointer-events-none transition-opacity duration-200",
-          showLeftFade ? "opacity-100" : "opacity-0"
+          "absolute start-0 inset-y-0 w-6 bg-gradient-to-r rtl:bg-gradient-to-l from-base-100 to-transparent pointer-events-none transition-opacity duration-200",
+          showStartFade ? "opacity-100" : "opacity-0"
         )}
       />
       <div
         className={cn(
-          "absolute right-0 inset-y-0 w-6 bg-gradient-to-l from-base-100 to-transparent pointer-events-none transition-opacity duration-200",
-          showRightFade ? "opacity-100" : "opacity-0"
+          "absolute end-0 inset-y-0 w-6 bg-gradient-to-l rtl:bg-gradient-to-r from-base-100 to-transparent pointer-events-none transition-opacity duration-200",
+          showEndFade ? "opacity-100" : "opacity-0"
         )}
       />
     </div>
@@ -202,7 +206,7 @@ export function Card({ link, editMode, dashboardType }: Props) {
                 {show.preserved_formats &&
                   link.type === "url" &&
                   atLeastOneFormatAvailable(link) && (
-                    <div className="absolute bottom-0 right-0 m-2 bg-base-200 bg-opacity-60 px-1 rounded-md">
+                    <div className="absolute bottom-0 end-0 m-2 bg-base-200 bg-opacity-60 px-1 rounded-md">
                       <LinkFormats link={link} />
                     </div>
                   )}
@@ -215,7 +219,7 @@ export function Card({ link, editMode, dashboardType }: Props) {
             <div className="p-3 flex flex-col justify-between h-full gap-2">
               {show.name && (
                 <p className="line-clamp-2 w-full text-primary text-sm">
-                  {unescapeString(link.name)}
+                  <bdi>{unescapeString(link.name)}</bdi>
                 </p>
               )}
 
@@ -257,7 +261,7 @@ export function Card({ link, editMode, dashboardType }: Props) {
           setLinkModal={(e) => setLinkModal(e)}
           scriptWarningUrl={scriptWarningUrl}
           setScriptWarningUrl={(url) => setScriptWarningUrl(url)}
-          className="absolute top-3 right-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
+          className="absolute top-3 end-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
         />
         {!isPublicRoute && <LinkPin link={link} />}
       </div>

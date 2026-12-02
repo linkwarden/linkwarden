@@ -62,7 +62,7 @@ export default function BulkDeleteLinksModal({ onClose }: Props) {
 
         <p>{t("shift_key_tip")}</p>
 
-        <Button className="ml-auto" variant="destructive" onClick={deleteLink}>
+        <Button className="ms-auto" variant="destructive" onClick={deleteLink}>
           <i className="bi-trash text-xl" />
           {t("delete")}
         </Button>

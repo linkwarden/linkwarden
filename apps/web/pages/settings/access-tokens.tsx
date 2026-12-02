@@ -44,7 +44,7 @@ const Page: NextPageWithLayout = () => {
         <p>{t("access_tokens_description")}</p>
 
         <Button
-          className="ml-auto"
+          className="ms-auto"
           variant="primary"
           onClick={() => {
             setNewTokenModal(true);
@@ -102,7 +102,7 @@ const Page: NextPageWithLayout = () => {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="hover:text-error ml-auto block"
+                        className="hover:text-error ms-auto block"
                         onClick={() => openRevokeModal(token as AccessToken)}
                       >
                         <i className="bi-x text-lg"></i>

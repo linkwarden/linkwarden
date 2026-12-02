@@ -39,7 +39,9 @@ function LinkCollection({
             style={{ color: link.collection.color }}
           ></i>
         )}
-        <p className="truncate">{collection?.name}</p>
+        <p className="truncate">
+          <bdi>{collection?.name}</bdi>
+        </p>
       </Link>
     </>
   ) : null;

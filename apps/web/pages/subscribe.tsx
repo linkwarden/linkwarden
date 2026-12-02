@@ -120,7 +120,7 @@ export default function Subscribe() {
           >
             <p>{t("yearly")}</p>
           </button>
-          <div className="absolute -top-3 -right-4 px-1 bg-red-600 text-sm text-white rounded-md rotate-[22deg]">
+          <div className="absolute -top-3 -end-4 px-1 bg-red-600 text-sm text-white rounded-md rotate-[22deg]">
             {t("discount_percent", {
               percent: 25,
             })}
@@ -187,7 +187,7 @@ export default function Subscribe() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center">
                 <DropdownMenuItem onClick={() => signOut()}>
-                  <i className="bi-box-arrow-right" />
+                  <i className="bi-box-arrow-right rtl:inline-block rtl:-scale-x-100" />
                   {t("sign_out")}
                 </DropdownMenuItem>
                 <DropdownMenuItem

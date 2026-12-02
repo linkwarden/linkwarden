@@ -17,6 +17,7 @@ module.exports = {
       "tr",
       "pl",
       "ru",
+      "ar",
     ],
   },
   reloadOnPrerender: process.env.NODE_ENV === "development",
