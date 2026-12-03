@@ -1,42 +1,83 @@
 name: Manage i18n pull requests
 
+# Squashes Crowdin's i18n branch into a single commit by LinkwardenBot while
+# its pull request into dev is open.
+#
+# This runs on a schedule, not on pull request events. Crowdin adds
+# "[ci skip]" to its commit messages, so GitHub skips push and pull_request
+# workflows for the branch, and pull_request_target is blocked by default in
+# public repositories since December 2026. Scheduled and manual runs use the
+# copy of this file on the default branch (main).
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
-  pull-requests: write
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}
 
 jobs:
-  rewrite-author:
-    if: github.event.pull_request.head.ref == 'i18n'
+  squash:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Look for an open i18n pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:i18n&base=dev&state=open" --jq length)
+          echo "open=$count" >> "$GITHUB_OUTPUT"
+          [ "$count" != 0 ] || echo "No open i18n pull request, nothing to do."
+
       - name: Checkout i18n branch
+        if: steps.pr.outputs.open != '0'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: i18n
           fetch-depth: 0
 
-      - name: Skip if already rewritten
+      - name: Squash into one LinkwardenBot commit
+        if: steps.pr.outputs.open != '0'
         run: |
-          if [ "$(git show -s --format='%an')" = 'LinkwardenBot' ]; then
-            echo "Already rewritten – skipping."
+          bot='LinkwardenBot <bot@linkwarden.app>'
+          head=$(git rev-parse HEAD)
+          base=$(git merge-base origin/dev HEAD)
+          count=$(git rev-list --count "$base..HEAD")
+
+          if [ "$count" = 0 ]; then
+            echo "Nothing on i18n that isn't on dev."
+            exit 0
+          fi
+          if [ "$count" = 1 ] &&
+            [ "$(git show -s --format='%an <%ae>' HEAD)" = "$bot" ]; then
+            echo "Already a single LinkwardenBot commit, nothing to do."
             exit 0
           fi
 
-      - name: Configure bot identity
-        run: |
-          git config user.name  "LinkwardenBot"
-          git config user.email "bot@linkwarden.app"
+          # Crowdin pushes one commit per language over about half a minute.
+          # Leave the branch alone while it may still be pushing, the next run
+          # picks it up.
+          age=$(( $(date +%s) - $(git log -1 --format=%ct HEAD) ))
+          if [ "$age" -lt 600 ]; then
+            echo "Last commit is under 10 minutes old, trying again next run."
+            exit 0
+          fi
 
-      - name: Amend just the PR commits
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git rebase --committer-date-is-author-date --exec 'git commit --amend --no-edit --allow-empty --author="LinkwardenBot <bot@linkwarden.app>"' "$BASE_SHA"
+          # The body lists every line of the squashed commit messages once,
+          # including the list from an earlier squash, without the
+          # "[ci skip]" markers.
+          languages=$(git log --format=%B "$base..HEAD" | sed -E \
+            -e 's/ *\[(skip ci|ci skip|no ci|skip actions|actions skip)\]//g' \
+            -e '/^ *$/d' -e '/^New Crowdin updates$/d' | sort -u)
 
-      - name: Push rewritten history
-        run: git push --force-with-lease origin HEAD:i18n
+          git config user.name LinkwardenBot
+          git config user.email bot@linkwarden.app
+          git reset --soft "$base"
+          git commit -m "New Crowdin updates" -m "$languages"
+
+          git push --force-with-lease="i18n:$head" origin HEAD:i18n
