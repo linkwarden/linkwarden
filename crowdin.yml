@@ -1,3 +1,9 @@
+# Crowdin's default commit message ends in "[ci skip]", which stops GitHub from
+# running pull_request workflows, including the one that squashes this branch
+# (.github/workflows/locale-action.yml). Replacing the message drops it.
+commit_message: "New translations %original_file_name% (%language%)"
+append_commit_message: false
+
 files:
   - source: /apps/web/public/locales/en/common.json
     translation: /apps/web/public/locales/%two_letters_code%/common.json
