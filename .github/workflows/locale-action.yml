@@ -8,23 +8,20 @@ name: Manage i18n pull requests
 # again (crowdin.yml turns off its "[ci skip]" default), this doesn't run on
 # its own and the pull request stays blocked until it's run by hand from the
 # Actions tab.
+#
+# There's deliberately no concurrency group: group names are shared across the
+# repository, so a fork's pull request could use the same name to cancel these
+# runs. Each run checks instead whether it's still for the latest push.
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    # edited covers a pull request whose base branch is changed to dev.
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_dispatch:
 
 permissions:
   contents: write
   statuses: write
-  actions: write
   pull-requests: read
-
-# Crowdin pushes one commit per language within about half a minute. Each push
-# cancels the run before it, so only the last one squashes. Manual runs share
-# the group with Crowdin's pull request.
-concurrency:
-  group: ${{ github.workflow }}-${{ (github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.ref == 'i18n' && github.event.pull_request.head.repo.full_name == github.repository)) && 'i18n' || github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   squash:
@@ -45,7 +42,12 @@ jobs:
               echo "No open i18n pull request, nothing to do."
               exit 0
             fi
-          elif [ "$HEAD" != "$GITHUB_REPOSITORY:i18n" ] || [ "$BASE" != dev ]; then
+          elif [ "$HEAD" = "$GITHUB_REPOSITORY:i18n" ] && [ "$BASE" != dev ]; then
+            # Its head is the same commit as Crowdin's pull request, so a
+            # passing check here would also pass that one.
+            echo "Crowdin's i18n branch should only go into dev."
+            exit 1
+          elif [ "$HEAD" != "$GITHUB_REPOSITORY:i18n" ]; then
             echo "Not Crowdin's pull request, nothing to check."
             exit 0
           fi
@@ -65,9 +67,19 @@ jobs:
       - name: Squash into one LinkwardenBot commit
         id: squash
         if: steps.pr.outputs.i18n == 'true'
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           bot='LinkwardenBot <bot@linkwarden.app>'
           head=$(git rev-parse HEAD)
+
+          # Crowdin pushes one commit per language within about half a minute,
+          # and each push starts a run. Only the run for the last one squashes.
+          if [ -n "$EVENT_SHA" ] && [ "$head" != "$EVENT_SHA" ]; then
+            echo "i18n has changed since this run started, the run for the newer push handles it."
+            exit 0
+          fi
+
           base=$(git merge-base origin/dev HEAD)
           count=$(git rev-list --count "$base..HEAD")
 
@@ -87,16 +99,17 @@ jobs:
             git config user.name LinkwardenBot
             git config user.email bot@linkwarden.app
             git reset --soft "$base"
-            git commit -m "New Crowdin updates" -m "$languages"
+            # --allow-empty: commits that undo each other still become one
+            # commit instead of failing here.
+            git commit --allow-empty -m "New Crowdin updates" -m "$languages"
             git push --force-with-lease="i18n:$head" origin HEAD:i18n
-            echo "squashed=true" >> "$GITHUB_OUTPUT"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # A push made with the workflow's token starts no workflows, so the
-      # squashed commit gets its check and its CI run from here.
+      # squashed commit gets its check from here. CI ran on Crowdin's last push.
       - name: Pass the check on the squashed commit
-        if: steps.pr.outputs.i18n == 'true'
+        if: steps.squash.outputs.sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.squash.outputs.sha }}
@@ -104,9 +117,3 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
             -f state=success -f context="i18n squashed" \
             -f description="One commit by LinkwardenBot" > /dev/null
-
-      - name: Run CI on the squashed commit
-        if: steps.squash.outputs.squashed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref i18n
