@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import * as FileSystem from "expo-file-system/legacy";
 import useAuthStore from "@/store/auth";
 import { customHeadersFor } from "@/lib/customHeaders";
-import { ArchivedFormat } from "@linkwarden/types/global";
+import { ImageFormatEntry } from "@linkwarden/types/imageFormats";
 import { Link as LinkType } from "@linkwarden/prisma/client";
 import WebView from "react-native-webview";
 import { Image, Platform, ScrollView } from "react-native";
@@ -11,13 +11,17 @@ import { loadCacheOrFetch } from "@/lib/cache";
 type Props = {
   link: LinkType;
   setIsLoading: (state: boolean) => void;
-  format: ArchivedFormat.png | ArchivedFormat.jpeg;
+  imageFormat: ImageFormatEntry;
 };
 
-export default function ImageFormat({ link, setIsLoading, format }: Props) {
-  const FORMAT = format;
+export default function ImageFormat({
+  link,
+  setIsLoading,
+  imageFormat,
+}: Props) {
+  const FORMAT = imageFormat.format;
 
-  const extension = format === ArchivedFormat.png ? "png" : "jpeg";
+  const { extension } = imageFormat;
 
   const { auth } = useAuthStore();
   const [content, setContent] = useState<string>("");

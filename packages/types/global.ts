@@ -167,6 +167,9 @@ export enum ArchivedFormat {
   pdf = 2,
   readability = 3,
   monolith = 4,
+  webp = 5,
+  avif = 6,
+  gif = 7,
 }
 
 export enum LinkType {

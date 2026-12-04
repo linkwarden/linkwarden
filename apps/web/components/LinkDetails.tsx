@@ -3,6 +3,10 @@ import {
   LinkIncludingShortenedCollectionAndTags,
   ArchivedFormat,
 } from "@linkwarden/types/global";
+import {
+  getImageFormatFromPath,
+  imageMimeTypes,
+} from "@linkwarden/types/imageFormats";
 import Link from "next/link";
 import {
   atLeastOneFormatAvailable,
@@ -143,6 +147,8 @@ export default function LinkDetails({
 
   const [iconPopover, setIconPopover] = useState(false);
 
+  const imageFormat = getImageFormatFromPath(link?.image);
+
   return (
     <div className={clsx(className)} data-vaul-no-drag>
       <div
@@ -192,7 +198,7 @@ export default function LinkDetails({
                     {t("upload_banner")}
                     <input
                       type="file"
-                      accept="image/jpg, image/jpeg, image/png"
+                      accept={imageMimeTypes.join(", ")}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
@@ -520,16 +526,12 @@ export default function LinkDetails({
                   </>
                 ) : undefined}
 
-                {formatAvailable(link, "image") ? (
+                {imageFormat ? (
                   <>
                     <PreservedFormatRow
                       name={t("screenshot")}
                       icon={"bi-file-earmark-image"}
-                      format={
-                        link?.image?.endsWith("png")
-                          ? ArchivedFormat.png
-                          : ArchivedFormat.jpeg
-                      }
+                      format={imageFormat.format}
                       link={link}
                       downloadable={true}
                     />
