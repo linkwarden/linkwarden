@@ -79,7 +79,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="regular"
                 checked={weight === "regular"}
                 onChange={() => setWeight("regular")}
@@ -89,7 +89,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="thin"
                 checked={weight === "thin"}
                 onChange={() => setWeight("thin")}
@@ -99,7 +99,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="light"
                 checked={weight === "light"}
                 onChange={() => setWeight("light")}
@@ -109,7 +109,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="bold"
                 checked={weight === "bold"}
                 onChange={() => setWeight("bold")}
@@ -119,7 +119,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="fill"
                 checked={weight === "fill"}
                 onChange={() => setWeight("fill")}
@@ -129,7 +129,7 @@ const IconPopover = ({
             <label className="flex items-center cursor-pointer">
               <input
                 type="radio"
-                className="radio radio-primary mr-2"
+                className="radio radio-primary me-2"
                 value="duotone"
                 checked={weight === "duotone"}
                 onChange={() => setWeight("duotone")}

@@ -135,7 +135,7 @@ export default function SidebarScrollArea({
           onPointerEnter={() => setThumbHovered(true)}
           onPointerLeave={() => setThumbHovered(false)}
           className={cn(
-            "absolute right-0.5 w-1.5 rounded-full bg-base-content/30 hover:bg-base-content/50 touch-none transition-opacity duration-300",
+            "absolute end-0.5 w-1.5 rounded-full bg-base-content/30 hover:bg-base-content/50 touch-none transition-opacity duration-300",
             thumbVisible ? "opacity-100" : "opacity-0 pointer-events-none"
           )}
           style={{ top: thumb.top, height: thumb.height }}

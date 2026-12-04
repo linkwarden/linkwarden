@@ -134,11 +134,11 @@ function LinkMasonry({
           <div className="p-3 flex flex-col gap-2 h-full min-h-14">
             {show.name && (
               <div className="hyphens-auto w-full text-primary text-sm">
-                {unescapeString(link.name)}
+                <bdi>{unescapeString(link.name)}</bdi>
                 {show.preserved_formats &&
                   link.type === "url" &&
                   atLeastOneFormatAvailable(link) && (
-                    <div className="pl-1 inline-block">
+                    <div className="ps-1 inline-block">
                       <LinkFormats link={link} />
                     </div>
                   )}
@@ -153,7 +153,7 @@ function LinkMasonry({
             )}
 
             {show.description && link.description && (
-              <p className={clsx("hyphens-auto text-sm w-full")}>
+              <p dir="auto" className={clsx("hyphens-auto text-sm w-full")}>
                 {unescapeString(link.description)}
               </p>
             )}
@@ -169,7 +169,7 @@ function LinkMasonry({
                       }}
                       className="truncate max-w-[19rem]"
                     >
-                      #{e.name}
+                      #<bdi>{e.name}</bdi>
                     </Link>
                   </Button>
                 ))}
@@ -206,7 +206,7 @@ function LinkMasonry({
           setLinkModal={(e) => setLinkModal(e)}
           scriptWarningUrl={scriptWarningUrl}
           setScriptWarningUrl={(url) => setScriptWarningUrl(url)}
-          className="absolute top-3 right-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
+          className="absolute top-3 end-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
         />
         {!isPublicRoute && <LinkPin link={link} />}
       </div>

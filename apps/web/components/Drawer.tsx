@@ -2,6 +2,8 @@ import React, { ReactNode, useEffect } from "react";
 import { Drawer as D } from "vaul";
 import clsx from "clsx";
 import useWindowDimensions from "@/hooks/useWindowDimensions";
+import useDirection from "@/hooks/useDirection";
+import { mirrorSide } from "@/lib/client/direction";
 
 type Props = {
   toggleDrawer: Function;
@@ -20,6 +22,9 @@ export default function Drawer({
 }: Props) {
   const [drawerIsOpen, setDrawerIsOpen] = React.useState(true);
   const { width } = useWindowDimensions();
+  // vaul slides in from a physical side, so mirror it for right-to-left
+  const dir = useDirection();
+  const side = mirrorSide(direction || "right", dir);
 
   useEffect(() => {
     if (width >= 640) {
@@ -64,20 +69,20 @@ export default function Drawer({
         onClose={() => dismissible && setDrawerIsOpen(false)}
         onAnimationEnd={(isOpen) => !isOpen && toggleDrawer()}
         dismissible={dismissible}
-        direction={direction || "right"}
+        direction={side}
       >
         <D.Portal>
           <D.Overlay className="fixed inset-0 bg-black/10 z-20" />
           <D.Content
             className={clsx(
               "bg-white flex flex-col h-full w-2/5 max-w-6xl min-w-[30rem] mt-24 fixed bottom-0 z-40 !select-auto focus:outline-none",
-              direction === "left" ? "left-0" : "right-0"
+              side === "left" ? "left-0" : "right-0"
             )}
           >
             <div
               className={clsx(
                 "p-4 bg-base-100 flex-1 border-neutral-content overflow-y-auto",
-                direction === "left" ? "border-r" : "border-l",
+                side === "left" ? "border-r" : "border-l",
                 className
               )}
             >

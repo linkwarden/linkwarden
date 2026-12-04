@@ -67,7 +67,7 @@ export default function SearchBar({ placeholder, fullWidth }: Props) {
     >
       <label
         htmlFor="search-box"
-        className="inline-flex items-center w-fit absolute left-1 pointer-events-none rounded-md p-1 text-primary"
+        className="inline-flex items-center w-fit absolute start-1 pointer-events-none rounded-md p-1 text-primary"
       >
         <i className="bi-search"></i>
       </label>
@@ -108,13 +108,13 @@ export default function SearchBar({ placeholder, fullWidth }: Props) {
             }
           }
         }}
-        className={`border border-neutral-content bg-base-100 focus:border-primary py-1 rounded-md pl-9 pr-2 outline-none ${
+        className={`border border-neutral-content bg-base-100 focus:border-primary py-1 rounded-md ps-9 pe-2 outline-none ${
           fullWidth ? "w-full" : "w-full max-w-[15rem] md:w-80 md:max-w-full"
         }`}
       />
 
       {showSuggestions && (
-        <div className="absolute left-0 top-full mt-2 w-full z-50">
+        <div className="absolute start-0 top-full mt-2 w-full z-50">
           <div
             className="border border-neutral-content bg-base-200 shadow-md rounded-md px-2 py-1 flex flex-col gap-1"
             onMouseDown={(e) => e.preventDefault()}
@@ -129,7 +129,7 @@ export default function SearchBar({ placeholder, fullWidth }: Props) {
                 <button
                   key={entry.operator}
                   type="button"
-                  className="flex items-center gap-2 justify-between rounded-md px-2 py-1 text-left hover:bg-neutral-content duration-100"
+                  className="flex items-center gap-2 justify-between rounded-md px-2 py-1 text-start hover:bg-neutral-content duration-100"
                   onClick={() => handleSuggestionClick(entry.operator)}
                 >
                   <div className="flex items-center gap-2">
@@ -163,7 +163,7 @@ export default function SearchBar({ placeholder, fullWidth }: Props) {
                 className="border border-neutral p-2 my-1 rounded flex flex-col gap-2"
               >
                 <p className="text-xs text-neutral">
-                  <i className="bi-info-circle text-primary mr-1" />
+                  <i className="bi-info-circle text-primary me-1" />
                   <b>{t("note")}:</b> {t("search_unindexed_links_in_bg_info")}
                 </p>
                 <Button

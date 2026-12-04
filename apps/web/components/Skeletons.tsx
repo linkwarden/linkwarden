@@ -7,15 +7,15 @@ export const PreservationSkeleton = ({ className }: { className?: string }) => (
       className
     )}
   >
-    <div className="w-full mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-full mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-full mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-3/4 mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-5/6 mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-3/4 mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-full mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-full mr-auto h-4 skeleton rounded-md"></div>
-    <div className="w-5/6 mr-auto h-4 skeleton rounded-md"></div>
+    <div className="w-full me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-full me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-full me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-3/4 me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-5/6 me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-3/4 me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-full me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-full me-auto h-4 skeleton rounded-md"></div>
+    <div className="w-5/6 me-auto h-4 skeleton rounded-md"></div>
   </div>
 );
 

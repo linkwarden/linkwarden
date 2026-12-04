@@ -53,7 +53,7 @@ export const readerViewCSS = `
 }
 .reader-view li {
   list-style: inside;
-  margin-left: 2rem;
+  margin-inline-start: 2rem;
 }
 .reader-view a {
   text-decoration: underline;
@@ -67,8 +67,8 @@ export const readerViewCSS = `
 }
 .reader-view blockquote {
   opacity: 50%;
-  padding-left: 1.5rem;
-  border-left: solid 3px;
+  padding-inline-start: 1.5rem;
+  border-inline-start: solid 3px;
 }
 .reader-view img {
   max-width: 100%;
@@ -93,7 +93,7 @@ export const readerViewCSS = `
 }
 .reader-view ul[data-type="taskList"] {
   list-style: none;
-  margin-left: 0;
+  margin-inline-start: 0;
   padding: 0;
 }
 .reader-view ul[data-type="taskList"] li {
@@ -102,7 +102,7 @@ export const readerViewCSS = `
 }
 .reader-view ul[data-type="taskList"] li > label {
   flex: 0 0 auto;
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
   user-select: none;
 }
 .reader-view ul[data-type="taskList"] li > div {

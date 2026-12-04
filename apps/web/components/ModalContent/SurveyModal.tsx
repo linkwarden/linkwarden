@@ -56,7 +56,7 @@ export default function SurveyModal({ onClose, submit }: Props) {
         )}
 
         <Button
-          className="ml-auto mt-3"
+          className="ms-auto mt-3"
           variant="primary"
           onClick={() => submit(referer, other)}
         >

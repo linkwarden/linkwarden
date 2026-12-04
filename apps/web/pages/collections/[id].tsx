@@ -233,7 +233,7 @@ const Page: NextPageWithLayout = () => {
             )}
 
             <p className="sm:text-3xl text-2xl w-full py-1 break-words hyphens-auto font-thin">
-              {activeCollection?.name}
+              <bdi>{activeCollection?.name}</bdi>
             </p>
           </div>
 
@@ -308,7 +308,7 @@ const Page: NextPageWithLayout = () => {
                   </>
                 ) : (
                   <>
-                    <i className="bi-box-arrow-left" />
+                    <i className="bi-box-arrow-left rtl:inline-block rtl:-scale-x-100" />
                     {t("leave_collection")}
                   </>
                 )}
@@ -339,13 +339,13 @@ const Page: NextPageWithLayout = () => {
                       key={i}
                       src={e.user.image ? e.user.image : undefined}
                       name={e.user.name}
-                      className="-ml-3"
+                      className="-ms-3"
                     />
                   );
                 })
                 .slice(0, 3)}
               {activeCollection.members.length - 3 > 0 && (
-                <div className={`avatar drop-shadow-md placeholder -ml-3`}>
+                <div className={`avatar drop-shadow-md placeholder -ms-3`}>
                   <div className="bg-base-100 text-neutral rounded-full w-8 h-8 ring-2 ring-neutral-content">
                     <span>+{activeCollection.members.length - 3}</span>
                   </div>
@@ -353,7 +353,7 @@ const Page: NextPageWithLayout = () => {
               )}
             </div>
 
-            <p className="text-neutral text-sm ml-2">
+            <p className="text-neutral text-sm ms-2">
               {activeCollection.members.length > 0
                 ? activeCollection.members.length === 1
                   ? t("by_author_and_other", {
@@ -370,7 +370,9 @@ const Page: NextPageWithLayout = () => {
         </div>
       )}
 
-      {activeCollection?.description && <p>{activeCollection.description}</p>}
+      {activeCollection?.description && (
+        <p dir="auto">{activeCollection.description}</p>
+      )}
 
       <Separator />
 

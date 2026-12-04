@@ -47,7 +47,7 @@ const Page: NextPageWithLayout = () => {
 
         <Button
           variant="primary"
-          className="ml-auto"
+          className="ms-auto"
           onClick={() => {
             setNewSubscriptionModal(true);
           }}

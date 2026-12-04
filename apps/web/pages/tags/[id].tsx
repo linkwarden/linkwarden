@@ -169,7 +169,9 @@ const Page: NextPageWithLayout = () => {
               </form>
             ) : (
               <>
-                <p className="sm:text-3xl text-xl">{activeTag?.name}</p>
+                <p className="sm:text-3xl text-xl">
+                  <bdi>{activeTag?.name}</bdi>
+                </p>
                 <div className="relative">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

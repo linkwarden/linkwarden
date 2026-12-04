@@ -185,7 +185,7 @@ export default function LinkDetails({
             !isPublicRoute && (
               <div className="absolute top-0 bottom-0 left-0 right-0 opacity-0 group-hover:opacity-100 duration-100 flex justify-end items-end">
                 <Button
-                  className="mb-2 mr-3 opacity-50 hover:opacity-100 p-0"
+                  className="mb-2 me-3 opacity-50 hover:opacity-100 p-0"
                   size="sm"
                 >
                   <label className="cursor-pointer py-1 px-2 w-full">
@@ -230,7 +230,7 @@ export default function LinkDetails({
         {!standalone &&
         (permissions === true || permissions?.canUpdate) &&
         !isPublicRoute ? (
-          <div className="-mt-14 ml-8 relative w-fit pb-2">
+          <div className="-mt-14 ms-8 relative w-fit pb-2">
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
@@ -273,18 +273,18 @@ export default function LinkDetails({
             )}
           </div>
         ) : (
-          <div className="-mt-14 ml-8 relative w-fit pb-2">
+          <div className="-mt-14 ms-8 relative w-fit pb-2">
             <LinkIcon link={link} onClick={() => setIconPopover(true)} />
           </div>
         )}
 
         <div className="sm:px-8 p-5 pb-8 pt-2">
           {mode === "view" && (
-            <div className="text-xl mt-2 pr-7">
+            <div className="text-xl mt-2 pe-7">
               <p
                 className={clsx("relative w-fit", !link.name && "text-neutral")}
               >
-                {unescapeString(link.name) || t("untitled")}
+                <bdi>{unescapeString(link.name) || t("untitled")}</bdi>
               </p>
             </div>
           )}
@@ -314,10 +314,11 @@ export default function LinkDetails({
               <p className="text-sm mb-2 text-neutral">{t("link")}</p>
 
               <div className="relative">
-                <div className="rounded-md p-2 bg-base-200 hide-scrollbar overflow-x-auto whitespace-nowrap flex justify-between items-center gap-2 pr-14">
+                <div className="rounded-md p-2 bg-base-200 hide-scrollbar overflow-x-auto whitespace-nowrap flex justify-between items-center gap-2 pe-14">
                   <Link
                     href={link.url}
                     title={link.url}
+                    dir="ltr"
                     target="_blank"
                     onClick={(e) =>
                       handleLinkAnchorClick(e, link, user, onOpenScriptLink)
@@ -325,7 +326,7 @@ export default function LinkDetails({
                   >
                     {link.url}
                   </Link>
-                  <div className="absolute right-0 px-2 bg-base-200">
+                  <div className="absolute end-0 px-2 bg-base-200">
                     <CopyButton text={link.url} />
                   </div>
                 </div>
@@ -364,10 +365,12 @@ export default function LinkDetails({
                       ? `/public/collections/${link.collection.id}`
                       : `/collections/${link.collection.id}`
                   }
-                  className="rounded-md p-2 bg-base-200 border border-base-200 hide-scrollbar overflow-x-auto whitespace-nowrap flex justify-between items-center gap-2 pr-14"
+                  className="rounded-md p-2 bg-base-200 border border-base-200 hide-scrollbar overflow-x-auto whitespace-nowrap flex justify-between items-center gap-2 pe-14"
                 >
-                  <p>{link.collection.name}</p>
-                  <div className="absolute right-0 px-2 bg-base-200">
+                  <p>
+                    <bdi>{link.collection.name}</bdi>
+                  </p>
+                  <div className="absolute end-0 px-2 bg-base-200">
                     {link.collection.icon ? (
                       <Icon
                         icon={link.collection.icon}
@@ -416,7 +419,7 @@ export default function LinkDetails({
                         key={tag.id}
                         className="bg-base-200 p-1 hover:bg-neutral-content rounded-md duration-100"
                       >
-                        {tag.name}
+                        <bdi>{tag.name}</bdi>
                       </div>
                     ) : (
                       <Link
@@ -424,7 +427,7 @@ export default function LinkDetails({
                         key={tag.id}
                         className="bg-base-200 py-1 px-2 hover:bg-neutral-content rounded-sm duration-150"
                       >
-                        {tag.name}
+                        <bdi>{tag.name}</bdi>
                       </Link>
                     )
                   )
@@ -453,7 +456,7 @@ export default function LinkDetails({
             {mode === "view" ? (
               <div className="rounded-md p-2 bg-base-200 hyphens-auto">
                 {link.description ? (
-                  <p>{link.description}</p>
+                  <p dir="auto">{link.description}</p>
                 ) : (
                   <p className="text-neutral">{t("no_description_provided")}</p>
                 )}

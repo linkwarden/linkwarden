@@ -102,12 +102,12 @@ export default function SidebarShell({
       <div
         id="sidebar"
         className={cn(
-          "bg-base-200 h-screen flex flex-col border-solid border border-base-200 border-r-neutral-content z-20",
+          "bg-base-200 h-screen flex flex-col border-solid border border-base-200 border-e-neutral-content z-20",
           className,
           collapsed ? "p-2 w-14" : "p-1 w-72",
           isMobile &&
             mobileExpanded &&
-            "p-2 fixed inset-y-0 left-0 z-40 shadow-lg"
+            "p-2 fixed inset-y-0 start-0 z-40 shadow-lg"
         )}
       >
         {children({
@@ -139,7 +139,7 @@ export default function SidebarShell({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" onClick={toggle} size="icon">
-                    <i className="bi-layout-sidebar" />
+                    <i className="bi-layout-sidebar rtl:inline-block rtl:-scale-x-100" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side={collapsed ? "right" : "top"}>

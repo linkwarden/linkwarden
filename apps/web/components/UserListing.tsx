@@ -69,7 +69,7 @@ const UserListing: React.FC<UserListingProps> = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="hidden group-hover:block hover:text-error absolute z-20 right-[0.35rem] top-[0.35rem]"
+                  className="hidden group-hover:block hover:text-error absolute z-20 end-[0.35rem] top-[0.35rem]"
                   onClick={() =>
                     setDeleteUserModal({ isOpen: true, userId: user.id })
                   }

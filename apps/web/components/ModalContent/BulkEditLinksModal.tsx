@@ -93,7 +93,7 @@ export default function BulkEditLinksModal({ onClose }: Props) {
             <TagSelection onChange={setTags} />
           </div>
         </div>
-        <div className="sm:ml-auto w-1/2 p-3">
+        <div className="sm:ms-auto w-1/2 p-3">
           <label className="flex items-center gap-2 ">
             <input
               type="checkbox"

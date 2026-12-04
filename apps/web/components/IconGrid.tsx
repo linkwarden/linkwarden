@@ -81,7 +81,7 @@ const IconGrid = ({ query, color, weight, iconName, setIconName }: Props) => {
       width={320}
       height={158}
       itemData={filteredIcons}
-      className="hide-scrollbar ml-[4px] w-fit"
+      className="hide-scrollbar ms-[4px] w-fit"
     >
       {Cell}
     </Grid>

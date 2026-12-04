@@ -48,7 +48,7 @@ export default function DeleteTokenModal({ onClose, activeToken }: Props) {
       <div className="flex flex-col gap-3">
         <p>{t("revoke_confirmation")}</p>
 
-        <Button className="ml-auto" variant="destructive" onClick={deleteLink}>
+        <Button className="ms-auto" variant="destructive" onClick={deleteLink}>
           <i className="bi-trash text-xl" />
           {t("revoke")}
         </Button>
