@@ -51,12 +51,20 @@ export default async function users(req: NextApiRequest, res: NextApiResponse) {
   if (!user) return;
 
   if (req.method === "GET") {
+    const timestamp = new Date()
+      .toISOString()
+      .slice(0, 19)
+      .replace(/[-:]/g, "")
+      .replace("T", "_");
     const data = await exportData(user.id);
 
     if (data.status === 200)
       return res
         .setHeader("Content-Type", "application/json")
-        .setHeader("Content-Disposition", "attachment; filename=backup.json")
+        .setHeader(
+          "Content-Disposition",
+          `attachment; filename=backup_linkwarden_${timestamp}.json`
+        )
         .status(data.status)
         .json(data.response);
   } else if (req.method === "POST") {
