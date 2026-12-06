@@ -201,6 +201,7 @@ model Link {
 
   @@index([collectionId])
   @@index([collectionId, collectionOrder, id])
+  @@index([createdById])
 }
 
 model Tag {
