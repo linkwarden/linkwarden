@@ -11,6 +11,7 @@ import {
   LinkIncludingShortenedCollectionAndTags,
   ArchivedFormat,
 } from "@linkwarden/types/global";
+import { isImageFormat } from "@linkwarden/types/imageFormats";
 import { formatAvailable } from "@linkwarden/lib/formatStats";
 import getLinkTypeFromFormat from "@linkwarden/lib/getLinkTypeFromFormat";
 
@@ -44,15 +45,7 @@ export const PreservationContent: React.FC<Props> = ({ link, format }) => {
 
     if (router.query.format) {
       const query = Number(router.query.format as string);
-      const allFormats = [
-        ArchivedFormat.readability,
-        ArchivedFormat.monolith,
-        ArchivedFormat.jpeg,
-        ArchivedFormat.png,
-        ArchivedFormat.pdf,
-      ];
-
-      if (allFormats.includes(query)) {
+      if (Object.values(ArchivedFormat).includes(query)) {
         setCurrentFormat(query);
         return;
       }
@@ -159,6 +152,41 @@ export const PreservationContent: React.FC<Props> = ({ link, format }) => {
   if (!link?.id) return null;
 
   const renderFormat = () => {
+    if (isImageFormat(currentFormat))
+      return (
+        <>
+          {!imageLoaded && (
+            <PreservationSkeleton className="max-w-screen-lg h-[calc(100vh-3.1rem)]" />
+          )}
+          <div
+            className={clsx(
+              "overflow-auto flex items-start",
+              imageLoaded && "h-[calc(100vh-3.1rem)]"
+            )}
+          >
+            <img
+              alt=""
+              ref={imgRef}
+              src={`/api/v1/archives/${link.id}?format=${currentFormat}&_=${link.updatedAt}`}
+              className={clsx("w-fit mx-auto", !imageLoaded && "hidden")}
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                setImageLoaded(true);
+                setTimeout(() => {
+                  if (img.naturalHeight < window.innerHeight) {
+                    img.parentElement?.classList.replace(
+                      "items-start",
+                      "items-center"
+                    );
+                  }
+                }, 1);
+              }}
+              loading="eager"
+            />
+          </div>
+        </>
+      );
+
     switch (currentFormat) {
       case ArchivedFormat.readability:
         return (
@@ -209,42 +237,6 @@ export const PreservationContent: React.FC<Props> = ({ link, format }) => {
               )}
               onLoad={() => setPdfLoaded(true)}
             />
-          </>
-        );
-
-      case ArchivedFormat.png:
-      case ArchivedFormat.jpeg:
-        return (
-          <>
-            {!imageLoaded && (
-              <PreservationSkeleton className="max-w-screen-lg h-[calc(100vh-3.1rem)]" />
-            )}
-            <div
-              className={clsx(
-                "overflow-auto flex items-start",
-                imageLoaded && "h-[calc(100vh-3.1rem)]"
-              )}
-            >
-              <img
-                alt=""
-                ref={imgRef}
-                src={`/api/v1/archives/${link.id}?format=${currentFormat}&_=${link.updatedAt}`}
-                className={clsx("w-fit mx-auto", !imageLoaded && "hidden")}
-                onLoad={(e) => {
-                  const img = e.currentTarget;
-                  setImageLoaded(true);
-                  setTimeout(() => {
-                    if (img.naturalHeight < window.innerHeight) {
-                      img.parentElement?.classList.replace(
-                        "items-start",
-                        "items-center"
-                      );
-                    }
-                  }, 1);
-                }}
-                loading="eager"
-              />
-            </div>
           </>
         );
 

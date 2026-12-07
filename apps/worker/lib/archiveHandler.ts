@@ -14,6 +14,10 @@ import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
 import { isArchivalTag } from "@linkwarden/lib/isArchivalTag";
 import { shortenText } from "@linkwarden/lib/shortenText";
 import { ArchivalSettings } from "@linkwarden/types/global";
+import {
+  getImageFormatFromMimeType,
+  ImageFormatEntry,
+} from "@linkwarden/types/imageFormats";
 import { getDefaultContextOptions } from "./browser";
 import {
   assertUrlIsSafeForServerSideFetch,
@@ -113,20 +117,17 @@ export default async function archiveHandler(
   try {
     await Promise.race([
       (async () => {
-        const { linkType, imageExtension } = await determineLinkType(
-          link.id,
-          link.url
-        );
+        const detected = await determineLinkType(link.id, link.url);
 
         // send to archive.org
         if (archivalSettings.archiveAsWaybackMachine && link.url) {
           sendToWayback(link.url);
         }
 
-        if (linkType === "image" && !link.image) {
-          await imageHandler(link, imageExtension);
+        if (detected.linkType === "image" && !link.image) {
+          await imageHandler(link, detected.imageFormat.extension);
           return;
-        } else if (linkType === "pdf" && !link.pdf) {
+        } else if (detected.linkType === "pdf" && !link.pdf) {
           await pdfHandler(link);
           return;
         } else if (link.url) {
@@ -234,33 +235,30 @@ export default async function archiveHandler(
 }
 
 // Determine the type of the link based on its content-type header.
+type DetectedLinkType =
+  | { linkType: "url" | "pdf" }
+  | { linkType: "image"; imageFormat: ImageFormatEntry };
+
 async function determineLinkType(
   linkId: number,
   url?: string | null
-): Promise<{
-  linkType: "url" | "pdf" | "image";
-  imageExtension: "png" | "jpeg";
-}> {
-  let linkType: "url" | "pdf" | "image" = "url";
-  let imageExtension: "png" | "jpeg" = "png";
-
-  if (!url) return { linkType: "url", imageExtension };
+): Promise<DetectedLinkType> {
+  if (!url) return { linkType: "url" };
 
   const headers = await fetchHeaders(url);
   const contentType = headers?.get("content-type");
+  const imageFormat = getImageFormatFromMimeType(contentType);
 
-  if (contentType?.includes("application/pdf")) {
-    linkType = "pdf";
-  } else if (contentType?.startsWith("image")) {
-    linkType = "image";
-    if (contentType.includes("image/jpeg")) imageExtension = "jpeg";
-    else if (contentType.includes("image/png")) imageExtension = "png";
-  }
+  const detected: DetectedLinkType = contentType?.includes("application/pdf")
+    ? { linkType: "pdf" }
+    : imageFormat
+      ? { linkType: "image", imageFormat }
+      : { linkType: "url" };
 
   await prisma.link.update({
     where: { id: linkId },
-    data: { type: linkType },
+    data: { type: detected.linkType },
   });
 
-  return { linkType, imageExtension };
+  return detected;
 }

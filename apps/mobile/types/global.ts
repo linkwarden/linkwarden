@@ -33,11 +33,3 @@ export type LinkIncludingShortenedCollectionAndTags = {
   collectionId: number;
   tags: { id: number; name: string }[];
 };
-
-export enum ArchivedFormat {
-  png = 0,
-  jpeg = 1,
-  pdf = 2,
-  readability = 3,
-  monolith = 4,
-}

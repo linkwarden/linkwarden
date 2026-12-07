@@ -6,6 +6,7 @@ import {
   MobileAuth,
 } from "@linkwarden/types/global";
 import { formatAvailable } from "@linkwarden/lib/formatStats";
+import { getImageFormatFromPath } from "@linkwarden/types/imageFormats";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   CacheFormat,
@@ -89,6 +90,9 @@ const formatDirectories: Record<
   webpage: { dirName: "webpage", extension: "html" },
   jpeg: { dirName: "jpeg", extension: "jpeg" },
   png: { dirName: "png", extension: "png" },
+  webp: { dirName: "webp", extension: "webp" },
+  avif: { dirName: "avif", extension: "avif" },
+  gif: { dirName: "gif", extension: "gif" },
   pdf: { dirName: "pdf", extension: "pdf" },
   preview: { dirName: "previews", extension: "jpg" },
 };
@@ -405,15 +409,8 @@ const formatsForLink = (
   if (formatAvailable(link, "readable")) formats.push("readable");
   if (formatAvailable(link, "monolith")) formats.push("webpage");
   if (formatAvailable(link, "pdf")) formats.push("pdf");
-  if (formatAvailable(link, "image")) {
-    const image =
-      typeof link.image === "string" ? link.image.toLowerCase() : "";
-    if (image.split("?")[0].endsWith("png")) {
-      formats.push("png");
-    } else {
-      formats.push("jpeg");
-    }
-  }
+  const imageFormat = getImageFormatFromPath(link.image);
+  if (imageFormat) formats.push(imageFormat.extension);
 
   return formats;
 };

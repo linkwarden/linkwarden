@@ -262,7 +262,7 @@
   "creating": "Creating...",
   "upload_file": "Upload File",
   "content": "Content",
-  "file_types": "PDF, PNG, JPG (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, WebP, AVIF, GIF (Up to {{size}} MB)",
   "description": "Description",
   "auto_generated": "Will be auto generated if nothing is provided.",
   "example_link": "e.g. Example Link",

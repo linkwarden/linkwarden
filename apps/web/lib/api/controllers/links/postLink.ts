@@ -9,6 +9,7 @@ import {
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
 import { nextCollectionOrder } from "@linkwarden/lib/linkOrder";
 import { isUrlSafeForServerSideFetch } from "@linkwarden/lib/ssrf";
+import { getImageFormatFromMimeType } from "@linkwarden/types/imageFormats";
 
 export default async function postLink(
   body: PostLinkSchemaType,
@@ -90,15 +91,10 @@ export default async function postLink(
 
   const contentType = headers?.get("content-type");
   let linkType = "url";
-  let imageExtension = "png";
 
   if (!link.url) linkType = link.type || "url";
   else if (contentType === "application/pdf") linkType = "pdf";
-  else if (contentType?.startsWith("image")) {
-    linkType = "image";
-    if (contentType === "image/jpeg") imageExtension = "jpeg";
-    else if (contentType === "image/png") imageExtension = "png";
-  }
+  else if (getImageFormatFromMimeType(contentType)) linkType = "image";
 
   if (!link.tags) link.tags = [];
 

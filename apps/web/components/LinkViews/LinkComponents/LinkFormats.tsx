@@ -3,6 +3,7 @@ import {
   ArchivedFormat,
   LinkIncludingShortenedCollectionAndTags,
 } from "@linkwarden/types/global";
+import { getImageFormatFromPath } from "@linkwarden/types/imageFormats";
 import { useTranslation } from "next-i18next";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -17,6 +18,8 @@ export default function LinkFormats({
   const router = useRouter();
 
   let isPublic = router.pathname.startsWith("/public") ? true : undefined;
+
+  const imageFormat = getImageFormatFromPath(link?.image);
 
   return (
     <div className="flex gap-1 text-neutral">
@@ -37,12 +40,10 @@ export default function LinkFormats({
           ></i>
         </Link>
       )}
-      {formatAvailable(link, "image") && (
+      {imageFormat && (
         <Link
           href={`${isPublic ? "/public" : ""}/preserved/${link?.id}?format=${
-            link?.image?.endsWith("png")
-              ? ArchivedFormat.png
-              : ArchivedFormat.jpeg
+            imageFormat.format
           }`}
           target="_blank"
           onClick={(e) => {

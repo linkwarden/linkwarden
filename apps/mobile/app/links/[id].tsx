@@ -37,6 +37,7 @@ import {
   ArchivedFormat,
   LinkIncludingShortenedCollectionAndTags,
 } from "@linkwarden/types/global";
+import { getImageFormat } from "@linkwarden/types/imageFormats";
 import ReadableFormat, {
   ReadableFormatRef,
 } from "@/components/Formats/ReadableFormat";
@@ -67,6 +68,7 @@ export default function LinkScreen() {
   const linkId = Number(id);
   const archivedFormat = Number(format);
   const isReadableFormat = archivedFormat === ArchivedFormat.readability;
+  const imageFormat = getImageFormat(archivedFormat);
   const [url, setUrl] = useState<string>();
   const [isLoading, setIsLoading] = useState(true);
   const readableFormatRef = useRef<ReadableFormatRef>(null);
@@ -433,13 +435,11 @@ export default function LinkScreen() {
             link={link as any}
             setIsLoading={setIsLoading}
           />
-        ) : link?.id &&
-          (archivedFormat === ArchivedFormat.jpeg ||
-            archivedFormat === ArchivedFormat.png) ? (
+        ) : link?.id && imageFormat ? (
           <ImageFormat
             link={link as any}
             setIsLoading={setIsLoading}
-            format={archivedFormat}
+            imageFormat={imageFormat}
           />
         ) : link?.id && archivedFormat === ArchivedFormat.pdf ? (
           <PdfFormat link={link as any} setIsLoading={setIsLoading} />

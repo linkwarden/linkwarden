@@ -8,6 +8,7 @@ import { prisma } from "@linkwarden/prisma";
 import { UploadFileSchema } from "@linkwarden/lib/schemaValidation";
 import isDemoMode from "@/lib/api/isDemoMode";
 import getSuffixFromFormat from "@/lib/shared/getSuffixFromFormat";
+import getAllowedMimeTypes from "@/lib/api/archives/getAllowedMimeTypes";
 import setCollection from "@/lib/api/setCollection";
 import fetchTitleAndHeaders from "@/lib/shared/fetchTitleAndHeaders";
 import { isUrlSafeForServerSideFetch } from "@linkwarden/lib/ssrf";
@@ -137,14 +138,7 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       }
 
       // Check file type and size.
-      const allowedMIMETypesByFormat: Record<number, string[]> = {
-        [ArchivedFormat.png]: ["image/png"],
-        [ArchivedFormat.jpeg]: ["image/jpg", "image/jpeg"],
-        [ArchivedFormat.pdf]: ["application/pdf"],
-        [ArchivedFormat.monolith]: ["text/html"],
-      };
-
-      const allowedMIMETypes = allowedMIMETypesByFormat[format] ?? [];
+      const allowedMIMETypes = getAllowedMimeTypes(format);
 
       const fileBuffer = validateFile(
         files.file[0],

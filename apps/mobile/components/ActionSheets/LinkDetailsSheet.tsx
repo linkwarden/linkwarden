@@ -43,6 +43,7 @@ import {
   ArchivedFormat,
   LinkIncludingShortenedCollectionAndTags,
 } from "@linkwarden/types/global";
+import { getImageFormatFromPath } from "@linkwarden/types/imageFormats";
 import SheetHeader from "./SheetHeader";
 
 function SectionLabel({ children }: { children: string }) {
@@ -162,6 +163,8 @@ export default function LinkDetailsSheet(
         minute: "numeric",
       })
     : null;
+
+  const imageFormat = getImageFormatFromPath(link?.image);
 
   return (
     <ActionSheet
@@ -298,17 +301,11 @@ export default function LinkDetailsSheet(
                 />
               ) : null}
 
-              {formatAvailable(link, "image") ? (
+              {imageFormat ? (
                 <PreservedFormatRow
                   title="Screenshot"
                   icon={<FileImage size={18} color={theme.primary} />}
-                  onPress={() =>
-                    handleOpenPreservedFormat(
-                      link.image?.endsWith(".png")
-                        ? ArchivedFormat.png
-                        : ArchivedFormat.jpeg
-                    )
-                  }
+                  onPress={() => handleOpenPreservedFormat(imageFormat.format)}
                 />
               ) : null}
 
