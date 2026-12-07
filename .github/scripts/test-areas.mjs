@@ -56,6 +56,7 @@ const suites = {
         "tests/public/drawer-dropdowns.spec.ts",
         "tests/public/link-update-permissions.spec.ts",
         "tests/public/session-revocation.spec.ts",
+        "tests/public/upload-file.spec.ts",
       ],
       "Search and no-email": [
         "tests/public/link-card-placeholders.spec.ts",

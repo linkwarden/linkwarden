@@ -109,7 +109,7 @@ export default function UploadFileModal({ onClose }: Props) {
           <label className="h-10 cursor-pointer w-full border border-neutral-content bg-base-200 hover:bg-base-300 duration-150 rounded-md px-2 flex justify-between items-center">
             <input
               type="file"
-              accept=".pdf,.png,.jpg,.jpeg"
+              accept=".pdf,.png,.jpg,.jpeg,.html,.htm"
               className="cursor-pointer custom-file-input w-full"
               onChange={(e) => e.target.files && setFile(e.target.files[0])}
             />

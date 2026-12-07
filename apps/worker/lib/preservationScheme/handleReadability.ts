@@ -17,7 +17,8 @@ const handleReadability = async (
   const purify = DOMPurify(window);
   const cleanedUpContent = purify.sanitize(content);
   const dom = new JSDOM(cleanedUpContent, {
-    url: link.url || "",
+    // jsdom refuses an empty URL, so a Link without one is read as about:blank
+    url: link.url || undefined,
     virtualConsole: new VirtualConsole(),
   });
 

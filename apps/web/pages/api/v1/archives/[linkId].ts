@@ -260,6 +260,11 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const isImage = mimetype?.includes("image");
       const isHTML = mimetype === "text/html";
 
+      // An HTML file uploaded as its own Link has no page to take a preview
+      // of, and the worker makes its reader view from the file
+      const isUploadedHTML =
+        isHTML && !isPreview && !link.url && link.type === "monolith";
+
       if (isImage) {
         const collectionId = collectionPermissions.id;
         createFolder({ filePath: `archives/preview/${collectionId}` });
@@ -278,7 +283,10 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const updateLink = await prisma.link.update({
         where: { id: linkId },
         data: {
-          preview: isPDF ? "unavailable" : undefined,
+          preview:
+            isPDF || (isUploadedHTML && !link.preview)
+              ? "unavailable"
+              : undefined,
           image:
             isImage && !isPreview
               ? `archives/${collectionPermissions.id}/${linkId + suffix}`
@@ -292,6 +300,15 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
               : undefined,
           clientSide: true,
           updatedAt: new Date().toISOString(),
+          // A new file needs a new reader view
+          ...(isUploadedHTML
+            ? {
+                readable: null,
+                textContent: null,
+                lastPreserved: null,
+                indexVersion: null,
+              }
+            : {}),
         },
       });
 

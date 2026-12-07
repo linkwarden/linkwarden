@@ -1094,13 +1094,20 @@ const useUploadFile = () => {
         const formBody = new FormData();
         file && formBody.append("file", file);
 
-        await fetch(
+        const upload = await fetch(
           `/api/v1/archives/${(data as any).response.id}?format=${format}`,
           {
             body: formBody,
             method: "POST",
           }
         );
+
+        // The Link as the upload left it, with its file, keeping the tags and
+        // collection only the first response has
+        if (upload.ok) {
+          const uploaded = await upload.json();
+          return { ...data.response, ...uploaded.response };
+        }
       }
 
       return data.response;

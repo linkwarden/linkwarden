@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { isUtf8 } from "buffer";
 import path from "path";
 import { readFile } from "@linkwarden/filesystem";
 import {
@@ -147,10 +148,15 @@ export default async function handler(
 
     const isDownload = getSingleValue(req.query.download) === "1";
 
+    // An uploaded HTML file can be in another encoding, which the browser
+    // then reads from the file's own <meta charset>
+    const charset =
+      typeof file === "string" || isUtf8(file) ? "; charset=utf-8" : "";
+
     res
       .setHeader(
         "Content-Type",
-        contentType === "text/html" ? "text/html; charset=utf-8" : contentType
+        contentType === "text/html" ? `text/html${charset}` : contentType
       )
       .setHeader("Cache-Control", "private, no-store")
       .setHeader("X-Robots-Tag", "noindex, nofollow")

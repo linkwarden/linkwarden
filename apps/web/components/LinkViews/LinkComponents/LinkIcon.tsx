@@ -115,14 +115,13 @@ function LinkIcon({
           icon="bi-file-earmark-image"
           color={siteColor}
         />
+      ) : link.type === "monolith" ? (
+        <LinkPlaceholderIcon
+          iconClasses={iconClasses}
+          icon="bi-filetype-html"
+          color={siteColor}
+        />
       ) : (
-        // : link.type === "monolith" ? (
-        //   <LinkPlaceholderIcon
-        //     iconClasses={iconClasses + dimension}
-        //     size={size}
-        //     icon="bi-filetype-html"
-        //   />
-        // )
         initialIcon
       )}
     </div>
