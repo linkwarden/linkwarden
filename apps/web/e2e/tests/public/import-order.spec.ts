@@ -1,7 +1,14 @@
 import { APIRequestContext, Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
 import { expect, test } from "../../index";
-import { auth, createUser, TestUser } from "@/e2e/data/api";
+import {
+  auth,
+  createCollection,
+  createLink,
+  createUser,
+  TestUser,
+} from "@/e2e/data/api";
 
 async function login(page: Page, owner: TestUser) {
   await page.goto("/login");
@@ -57,6 +64,38 @@ async function shownNames(page: Page, names: string[]) {
 
   return page.getByText(pattern).allInnerTexts();
 }
+
+test("Export Data downloads a timestamped backup that can be imported", async ({
+  page,
+  request,
+}) => {
+  const owner = await createUser(request, "exporter");
+  const collection = await createCollection(request, owner);
+  const link = await createLink(request, owner, collection.id);
+
+  await login(page, owner);
+  await page.goto("/settings/account");
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export Data" }).click();
+  const download = await downloadPromise;
+  const name = download.suggestedFilename();
+  expect(name).toMatch(/^backup_linkwarden_\d{8}_\d{6}\.json$/);
+  const content = await readFile((await download.path())!, "utf8");
+  expect(JSON.parse(content).collections).toContainEqual(
+    expect.objectContaining({
+      id: collection.id,
+      links: expect.arrayContaining([
+        expect.objectContaining({ url: link.url }),
+      ]),
+    })
+  );
+
+  await importFile(page, "import-linkwarden-file", {
+    name,
+    mimeType: "application/json",
+    content,
+  });
+});
 
 test.describe("Import order", () => {
   test("A bookmarks file listed newest first shows its links newest first", async ({
