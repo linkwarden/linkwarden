@@ -10,8 +10,10 @@ import {
 import { JSDOM, VirtualConsole } from "jsdom";
 import type { Browser } from "playwright";
 import { prisma } from "@linkwarden/prisma";
+import { readFile } from "@linkwarden/filesystem";
 import archiveHandler from "./archiveHandler";
 import handleMonolith from "./preservationScheme/handleMonolith";
+import clearCookieBanners from "./preservationScheme/clearCookieBanners";
 
 // No browser, network or files here: the page is a stand-in that shows the html
 // a test gives it, and what the handlers write to disk goes nowhere
@@ -28,6 +30,13 @@ vi.mock("./protectPageRequests", () => ({ default: vi.fn() }));
 // Records the html it's given instead of running monolith
 vi.mock("./preservationScheme/handleMonolith", () => ({
   default: vi.fn(async () => {}),
+}));
+// Clears the stand-in page's banner, when it has one
+vi.mock("./preservationScheme/clearCookieBanners", () => ({
+  default: vi.fn(async (page: { clearBanner?: () => void }) => {
+    page.clearBanner?.();
+    return Boolean(page.clearBanner);
+  }),
 }));
 vi.mock("@linkwarden/lib/ssrf", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linkwarden/lib/ssrf")>()),
@@ -93,24 +102,40 @@ const createTestLink = async (
 };
 
 // Stands in for the browser, with a page that shows `html`, then `loaded` once
-// it has finished loading and `scrolled` once scrolled through, when given.
-// Code the handler runs in the page runs against the html shown at the time.
+// it has finished loading, `cleared` once its cookie banner is cleared and
+// `scrolled` once scrolled through, when given. Code the handler runs in the
+// page runs against the html shown at the time.
 const browserShowing = (
   html: string,
   {
     loaded,
+    cleared,
     scrolled,
     neverLoads,
-  }: { loaded?: string; scrolled?: string; neverLoads?: boolean } = {}
+  }: {
+    loaded?: string;
+    cleared?: string;
+    scrolled?: string;
+    neverLoads?: boolean;
+  } = {}
 ) => {
   let shown = html;
+  let finishedLoading = false;
 
   const page = {
     goto: vi.fn(),
-    setContent: vi.fn(),
+    setContent: vi.fn(async (html: string) => {
+      shown = html;
+    }),
+    ...(cleared && {
+      clearBanner: () => {
+        shown = cleared;
+      },
+    }),
     waitForLoadState: vi.fn(async (state: string) => {
       if (neverLoads) throw new Error("Timeout 10000ms exceeded.");
-      if (state === "load" && loaded) shown = loaded;
+      if (state === "load" && loaded && !finishedLoading) shown = loaded;
+      if (state === "load") finishedLoading = true;
     }),
     content: vi.fn(async () => shown),
     evaluate: vi.fn(async (inPage: () => unknown, arg?: unknown) => {
@@ -148,6 +173,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   vi.mocked(handleMonolith).mockClear();
+  vi.mocked(clearCookieBanners).mockClear();
   vi.unstubAllEnvs();
   vi.stubEnv("NODE_ENV", "test");
 
@@ -321,5 +347,55 @@ describe.sequential("archiveHandler integration", () => {
     expect(vi.mocked(handleMonolith).mock.calls[0][1]).toContain(
       'src="https://example.com/lazy.jpg"'
     );
+  });
+
+  it("clears the cookie banner once the page has loaded, and saves the page without it", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const banner = `<div id="banner">We use cookies <button>Accept</button></div>`;
+    const article = `<article><h1>News</h1><p>${words}</p></article>`;
+    const link = await createTestLink({ readable: true, monolith: true });
+
+    await archiveHandler(
+      link,
+      browserShowing(`<html><body><div id="root"></div></body></html>`, {
+        loaded: `<html><body>${banner}${article}</body></html>`,
+        cleared: `<html><body>${article}</body></html>`,
+      })
+    );
+
+    expect(clearCookieBanners).toHaveBeenCalledTimes(1);
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain(words);
+    expect(saved.textContent).not.toContain("We use cookies");
+    expect(vi.mocked(handleMonolith).mock.calls[0][1]).toContain(words);
+    expect(vi.mocked(handleMonolith).mock.calls[0][1]).not.toContain(
+      "We use cookies"
+    );
+  });
+
+  it("leaves an uploaded webpage as the user saved it", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const uploaded = `<html><body><div id="banner">We use cookies</div><article><h1>Saved</h1><p>${words}</p></article></body></html>`;
+    const link = await createTestLink({ readable: true });
+    vi.mocked(readFile).mockResolvedValueOnce({
+      file: uploaded,
+      contentType: "text/html",
+      status: 200,
+    });
+
+    await archiveHandler(
+      { ...link, monolith: `archives/${link.collectionId}/${link.id}.html` },
+      browserShowing(`<html><body>Live page</body></html>`, {
+        cleared: `<html><body>Cleared live page</body></html>`,
+      })
+    );
+
+    expect(clearCookieBanners).not.toHaveBeenCalled();
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain(words);
   });
 });

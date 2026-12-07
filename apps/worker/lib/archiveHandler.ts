@@ -11,6 +11,7 @@ import handleScreenshotAndPdf, {
   autoScroll,
 } from "./preservationScheme/handleScreenshotAndPdf";
 import keepDisplayedImages from "./preservationScheme/keepDisplayedImages";
+import clearCookieBanners from "./preservationScheme/clearCookieBanners";
 import imageHandler from "./preservationScheme/imageHandler";
 import pdfHandler from "./preservationScheme/pdfHandler";
 import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
@@ -135,12 +136,15 @@ export default async function archiveHandler(
         } else if (link.url) {
           await page.goto(link.url, { waitUntil: "domcontentloaded" });
 
+          let showingUpload = false;
+
           // Handle Monolith being sent in beforehand while making sure other values line up
           if (link.monolith?.endsWith(".html")) {
             // Use Monolith content instead of page
             const file = await readFile(link.monolith);
 
             if (file.contentType == "text/html") {
+              showingUpload = true;
               const fileContent = file.file;
 
               if (typeof fileContent === "string") {
@@ -156,6 +160,11 @@ export default async function archiveHandler(
           }
 
           await waitForPageToSettle(page);
+
+          // An uploaded page is left as the user saved it
+          if (!showingUpload && (await clearCookieBanners(page))) {
+            await waitForPageToSettle(page);
+          }
 
           const metaDescription = await page.evaluate(() => {
             const description = document.querySelector(
