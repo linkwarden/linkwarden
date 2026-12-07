@@ -1,12 +1,18 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import formidable from "formidable";
 import fs from "fs";
-import { readFile, createFile, createFolder } from "@linkwarden/filesystem";
+import {
+  readFile,
+  createFile,
+  createFolder,
+  removeFile,
+} from "@linkwarden/filesystem";
 import { generatePreview } from "@linkwarden/lib/generatePreview";
 import verifyToken from "@/lib/api/verifyToken";
 import verifyUser from "@/lib/api/verifyUser";
 import getPermission from "@/lib/api/getPermission";
 import resolveAccessibleArchive from "@/lib/api/archives/resolveAccessibleArchive";
+import archiveContentType from "@/lib/api/archives/archiveContentType";
 import { prisma } from "@linkwarden/prisma";
 import { UsersAndCollections } from "@linkwarden/prisma/client";
 import { UploadFileSchema } from "@linkwarden/lib/schemaValidation";
@@ -123,7 +129,7 @@ async function handleGet(req: NextApiRequest, res: NextApiResponse) {
   const { filePath } = resolvedArchive.response;
   const { file, contentType, status } = await readFile(filePath);
   res
-    .setHeader("Content-Type", contentType)
+    .setHeader("Content-Type", archiveContentType(contentType, file))
     .setHeader("Cache-Control", "private, max-age=31536000, immutable")
     .setHeader("X-Content-Type-Options", "nosniff")
     .status(status as number);
@@ -278,6 +284,13 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
           data: fileBuffer,
         });
       }
+
+      // The reader view of the file this one replaces, which would otherwise
+      // still be served if the new file doesn't get one
+      if (isUploadedHTML)
+        await removeFile({
+          filePath: `archives/${collectionPermissions.id}/${linkId}_readability.json`,
+        });
 
       // Update link in DB
       const updateLink = await prisma.link.update({

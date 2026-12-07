@@ -1,5 +1,4 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { isUtf8 } from "buffer";
 import path from "path";
 import { readFile } from "@linkwarden/filesystem";
 import {
@@ -7,6 +6,7 @@ import {
   PRESERVED_FORMAT_SCOPE,
 } from "@/lib/api/preserved/createPreservedFormatUrl";
 import { ArchivedFormat } from "@linkwarden/types/global";
+import archiveContentType from "@/lib/api/archives/archiveContentType";
 
 const getSingleValue = (value?: string | string[]) => {
   if (Array.isArray(value)) return value[0];
@@ -148,16 +148,8 @@ export default async function handler(
 
     const isDownload = getSingleValue(req.query.download) === "1";
 
-    // An uploaded HTML file can be in another encoding, which the browser
-    // then reads from the file's own <meta charset>
-    const charset =
-      typeof file === "string" || isUtf8(file) ? "; charset=utf-8" : "";
-
     res
-      .setHeader(
-        "Content-Type",
-        contentType === "text/html" ? `text/html${charset}` : contentType
-      )
+      .setHeader("Content-Type", archiveContentType(contentType, file))
       .setHeader("Cache-Control", "private, no-store")
       .setHeader("X-Robots-Tag", "noindex, nofollow")
       .setHeader("X-Content-Type-Options", "nosniff");

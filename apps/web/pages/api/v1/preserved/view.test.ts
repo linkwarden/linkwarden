@@ -125,11 +125,7 @@ describe("/api/v1/preserved/view", () => {
     );
     expect(
       await contentTypeFor(
-        Buffer.concat([
-          Buffer.from('<meta charset="windows-1252"><p>Caf'),
-          Buffer.from([0xe9]),
-          Buffer.from("</p>"),
-        ])
+        Buffer.from('<meta charset="windows-1252"><p>Caf\xe9</p>', "latin1")
       )
     ).toBe("text/html");
   });

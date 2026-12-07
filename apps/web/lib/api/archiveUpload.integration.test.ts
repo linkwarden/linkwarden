@@ -20,6 +20,9 @@ vi.mock("@linkwarden/filesystem", () => ({
       ? { file: files.get(filePath), contentType: "text/html", status: 200 }
       : { file: "File not found.", contentType: "text/plain", status: 404 }
   ),
+  removeFile: vi.fn(async ({ filePath }) => {
+    files.delete(filePath);
+  }),
   removeFiles: vi.fn(),
   moveFiles: vi.fn(),
 }));
@@ -185,8 +188,12 @@ describe("POST /api/v1/archives/[linkId], existing behavior", () => {
       indexVersion: 7,
     });
 
+    const readablePath = `archives/${collection.id}/${link.id}_readability.json`;
+    files.set(readablePath, Buffer.from('{"textContent":"kept text"}'));
+
     const res = await upload(owner.id, link.id, 4, htmlFile("url-upload"));
     expect(res.status).toBe(200);
+    expect(files.has(readablePath)).toBe(true);
 
     const path = `archives/${collection.id}/${link.id}.html`;
     expect(files.get(path)?.toString()).toContain("url-upload");
@@ -403,8 +410,13 @@ describe("POST /api/v1/archives/[linkId], uploaded HTML files", () => {
       indexVersion: 3,
     });
 
+    const readablePath = `archives/${collection.id}/${link.id}_readability.json`;
+    files.set(readablePath, Buffer.from('{"textContent":"old text"}'));
+
     const res = await upload(owner.id, link.id, 4, htmlFile("replacement"));
     expect(res.status).toBe(200);
+    // Otherwise still served as format 3 if the new file gets no reader view
+    expect(files.has(readablePath)).toBe(false);
 
     const after = await prisma.link.findUniqueOrThrow({
       where: { id: link.id },
