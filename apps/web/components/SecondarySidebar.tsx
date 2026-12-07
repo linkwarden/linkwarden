@@ -61,7 +61,7 @@ export default function SecondarySidebar({
             {collapsed ? (
               <div className="flex flex-col items-center shrink-0">
                 <ActionIcon
-                  icon="bi-chevron-left"
+                  icon="bi-chevron-left rtl:inline-block rtl:-scale-x-100"
                   variant="ghost"
                   label={t("back_to_dashboard")}
                   tooltipSide="right"
@@ -77,7 +77,7 @@ export default function SecondarySidebar({
                   className="justify-start w-full h-8"
                 >
                   <Link href="/dashboard">
-                    <i className="bi-chevron-left text-md" />
+                    <i className="bi-chevron-left text-md rtl:inline-block rtl:-scale-x-100" />
                     <p>{t("back_to_dashboard")}</p>
                   </Link>
                 </Button>

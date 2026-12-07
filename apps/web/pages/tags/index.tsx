@@ -204,7 +204,7 @@ const Page: NextPageWithLayout = () => {
 
       {tags && editMode && tags.length > 0 && (
         <div className="w-full flex justify-between items-center min-h-[32px]">
-          <div className="flex gap-3 ml-3">
+          <div className="flex gap-3 ms-3">
             <input
               type="checkbox"
               className="checkbox checkbox-primary"
@@ -286,7 +286,7 @@ const Page: NextPageWithLayout = () => {
             variant="primary"
             onClick={() => setNewTagModal(true)}
           >
-            <i className="bi-plus-lg text-xl mr-2" />
+            <i className="bi-plus-lg text-xl me-2" />
             {t("new_tag")}
           </Button>
         </div>

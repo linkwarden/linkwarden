@@ -56,7 +56,7 @@ export default function CollectionCard({
           <Button
             variant="ghost"
             size="icon"
-            className="absolute top-3 right-3 z-20"
+            className="absolute top-3 end-3 z-20"
           >
             <i title="More" className="bi-three-dots text-xl text-neutral" />
           </Button>
@@ -95,7 +95,7 @@ export default function CollectionCard({
               </>
             ) : (
               <>
-                <i className="bi-box-arrow-left" />
+                <i className="bi-box-arrow-left rtl:inline-block rtl:-scale-x-100" />
                 {t("leave_collection")}
               </>
             )}
@@ -104,7 +104,7 @@ export default function CollectionCard({
       </DropdownMenu>
 
       <div
-        className="flex items-center absolute bottom-3 left-3 z-10 px-1 py-1 rounded-full cursor-pointer hover:bg-base-content/20 transition-colors duration-200"
+        className="flex items-center absolute bottom-3 start-3 z-10 px-1 py-1 rounded-full cursor-pointer hover:bg-base-content/20 transition-colors duration-200"
         onClick={() => setEditCollectionSharingModal(true)}
       >
         {collectionOwner?.id && (
@@ -121,13 +121,13 @@ export default function CollectionCard({
                 key={i}
                 src={e.user.image ? e.user.image : undefined}
                 name={e.user.name}
-                className="-ml-3"
+                className="-ms-3"
               />
             );
           })
           .slice(0, 3)}
         {collection.members.length - 3 > 0 && (
-          <div className={`avatar drop-shadow-md placeholder -ml-3`}>
+          <div className={`avatar drop-shadow-md placeholder -ms-3`}>
             <div className="bg-base-100 text-neutral rounded-full w-8 h-8 ring-2 ring-neutral-content">
               <span>+{collection.members.length - 3}</span>
             </div>
@@ -148,13 +148,13 @@ export default function CollectionCard({
         <div className="card-body flex flex-col justify-between min-h-[9rem]">
           <div className="flex justify-between">
             <p className="card-title font-normal text-lg break-words line-clamp-2 w-full">
-              {collection.name}
+              <bdi>{collection.name}</bdi>
             </p>
-            <div className="w-8 h-8 ml-10"></div>
+            <div className="w-8 h-8 ms-10"></div>
           </div>
 
           <div className="flex justify-end items-center">
-            <div className="text-right">
+            <div className="text-end">
               <div className="font-bold text-sm flex justify-end gap-1 items-center">
                 {collection.isPublic && (
                   <i

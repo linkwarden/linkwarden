@@ -129,7 +129,7 @@ const Page: NextPageWithLayout = () => {
             variant="primary"
             onClick={() => setNewCollectionModal(true)}
           >
-            <i className="bi-plus-lg text-xl mr-2" />
+            <i className="bi-plus-lg text-xl me-2" />
             {t("new_collection")}
           </Button>
         </div>

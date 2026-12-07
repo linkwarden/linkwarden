@@ -97,16 +97,16 @@ function LinkList({
             </div>
           )}
 
-          <div className="w-[calc(100%-56px)] ml-2">
+          <div className="w-[calc(100%-56px)] ms-2">
             {show.name && (
-              <div className="flex gap-1 mr-20">
+              <div className="flex gap-1 me-20">
                 <p className="truncate text-primary">
-                  {unescapeString(link.name)}
+                  <bdi>{unescapeString(link.name)}</bdi>
                 </p>
                 {show.preserved_formats &&
                   link.type === "url" &&
                   atLeastOneFormatAvailable(link) && (
-                    <div className="pl-1 inline-block text-lg">
+                    <div className="ps-1 inline-block text-lg">
                       <LinkFormats link={link} />
                     </div>
                   )}
@@ -141,7 +141,7 @@ function LinkList({
           setLinkModal={(e) => setLinkModal(e)}
           scriptWarningUrl={scriptWarningUrl}
           setScriptWarningUrl={(url) => setScriptWarningUrl(url)}
-          className="absolute top-3 right-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
+          className="absolute top-3 end-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
         />
       </div>
       <div className="last:hidden group-last/sortable:hidden rounded-none my-0 mx-1 border-t border-base-300 h-[1px]"></div>

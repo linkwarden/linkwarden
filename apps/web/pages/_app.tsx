@@ -4,13 +4,16 @@ import "bootstrap-icons/font/bootstrap-icons.css";
 import { SessionProvider } from "next-auth/react";
 import type { AppProps } from "next/app";
 import Head from "next/head";
+import { useRouter } from "next/router";
 import AuthRedirect from "@/layouts/AuthRedirect";
 import toast from "react-hot-toast";
 import { Toaster, ToastBar } from "react-hot-toast";
 import { Session } from "next-auth";
 import { isPWA } from "@/lib/utils";
 // import useInitialData from "@/hooks/useInitialData";
-import { appWithTranslation } from "next-i18next";
+import { appWithTranslation, useTranslation } from "next-i18next";
+import { DirectionProvider } from "@radix-ui/react-direction";
+import { getLocaleDirection } from "@/lib/client/direction";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextPage } from "next";
@@ -36,6 +39,25 @@ type AppPropsWithLayout = AppProps<PageProps> & {
 
 function App({ Component, pageProps }: AppPropsWithLayout) {
   const getLayout = Component.getLayout ?? ((page) => page);
+  const { i18n } = useTranslation();
+  const router = useRouter();
+  const language = i18n?.language || "en";
+  const direction = getLocaleDirection(language);
+
+  // _document sets these for the first paint. Keep them in sync when the
+  // language changes without a full reload (for example from the settings),
+  // and after client-side navigation, where Next resets `lang` to the URL
+  // locale rather than the user's language.
+  useEffect(() => {
+    const apply = () => {
+      document.documentElement.lang = language;
+      document.documentElement.dir = direction;
+    };
+
+    apply();
+    router.events.on("routeChangeComplete", apply);
+    return () => router.events.off("routeChangeComplete", apply);
+  }, [language, direction, router.events]);
 
   useEffect(() => {
     if (isPWA()) {
@@ -108,7 +130,9 @@ function App({ Component, pageProps }: AppPropsWithLayout) {
               </ToastBar>
             )}
           </Toaster>
-          {getLayout(<Component {...pageProps} />)}
+          <DirectionProvider dir={direction}>
+            {getLayout(<Component {...pageProps} />)}
+          </DirectionProvider>
           {/* </GetData> */}
         </AuthRedirect>
       </SessionProvider>

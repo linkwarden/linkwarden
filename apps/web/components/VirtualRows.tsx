@@ -304,7 +304,7 @@ export default function VirtualRows({
           key={item.key}
           data-index={item.index}
           ref={virtualizer.measureElement}
-          className={cn("absolute top-0 left-0 w-full", fadeClassName(item))}
+          className={cn("absolute top-0 start-0 w-full", fadeClassName(item))}
           style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           onAnimationEnd={(event) => {
             // Not the animations of whatever is inside the row.

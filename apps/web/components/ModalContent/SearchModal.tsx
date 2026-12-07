@@ -147,7 +147,7 @@ export default function SearchModal({ onClose }: { onClose: () => void }) {
               <button
                 key={entry.operator}
                 type="button"
-                className="flex items-center gap-2 justify-between rounded-md px-2 py-1.5 text-left hover:bg-base-200 duration-100"
+                className="flex items-center gap-2 justify-between rounded-md px-2 py-1.5 text-start hover:bg-base-200 duration-100"
                 onClick={() => appendOperator(entry.operator)}
               >
                 <div className="flex items-center gap-3">

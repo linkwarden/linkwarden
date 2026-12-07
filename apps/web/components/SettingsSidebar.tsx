@@ -30,7 +30,7 @@ export default function SettingsSidebar({
       icon: "bi-sliders",
     },
     {
-      title: "RSS Subscriptions",
+      title: t("rss_subscriptions"),
       href: "/settings/rss-subscriptions",
       icon: "bi-rss",
     },

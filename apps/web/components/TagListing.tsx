@@ -54,7 +54,9 @@ export default function TagListing({ tags, active }: TagListingProps) {
               )}
             >
               <i className="bi-hash text-lg text-primary drop-shadow"></i>
-              <p className="truncate w-full pr-7 text-sm">{e.name}</p>
+              <p className="truncate w-full pe-7 text-sm">
+                <bdi>{e.name}</bdi>
+              </p>
               <div className="drop-shadow text-neutral text-xs">
                 {e._count?.links}
               </div>

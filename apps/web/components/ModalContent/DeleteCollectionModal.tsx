@@ -63,7 +63,7 @@ export default function DeleteCollectionModal({
           <p>{t("leave_prompt")}</p>
         )}
 
-        <Button onClick={submit} variant="destructive" className="ml-auto">
+        <Button onClick={submit} variant="destructive" className="ms-auto">
           <i className="bi-trash text-xl"></i>
           {permissions === true ? t("delete") : t("leave")}
         </Button>

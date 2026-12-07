@@ -286,7 +286,7 @@ const Section = ({
               className="flex items-center text-sm text-black/75 dark:text-white/75 gap-2 cursor-pointer"
             >
               {t("view_all")}
-              <i className="bi-chevron-right text-sm"></i>
+              <i className="bi-chevron-right text-sm rtl:inline-block rtl:-scale-x-100"></i>
             </Link>
           </div>
 
@@ -339,7 +339,7 @@ const Section = ({
               className="flex items-center text-sm text-black/75 dark:text-white/75 gap-2 cursor-pointer"
             >
               {t("view_all")}
-              <i className="bi-chevron-right text-sm "></i>
+              <i className="bi-chevron-right text-sm rtl:inline-block rtl:-scale-x-100"></i>
             </Link>
           </div>
           <Droppable
@@ -394,7 +394,9 @@ const Section = ({
                     ></i>
                   )}
                   <div>
-                    <p className="capitalize font-thin">{collection.name}</p>
+                    <p className="capitalize font-thin">
+                      <bdi>{collection.name}</bdi>
+                    </p>
                   </div>
                 </div>
               </div>
@@ -403,7 +405,7 @@ const Section = ({
                 className="flex items-center text-sm text-black/75 dark:text-white/75 gap-2 cursor-pointer whitespace-nowrap"
               >
                 {t("view_all")}
-                <i className="bi-chevron-right text-sm"></i>
+                <i className="bi-chevron-right text-sm rtl:inline-block rtl:-scale-x-100"></i>
               </Link>
             </div>
             <Droppable

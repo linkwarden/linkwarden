@@ -12,9 +12,9 @@ export default function dashboardItem({
       <div className="w-14 aspect-square flex justify-center items-center bg-primary/20 rounded-xl select-none">
         <i className={`${icon} text-primary text-3xl drop-shadow`}></i>
       </div>
-      <div className="ml-4 flex flex-col justify-center">
-        <p className="text-neutral text-xs tracking-wider text-right">{name}</p>
-        <p className="font-thin text-4xl text-primary mt-0.5 text-right">
+      <div className="ms-4 flex flex-col justify-center">
+        <p className="text-neutral text-xs tracking-wider text-end">{name}</p>
+        <p className="font-thin text-4xl text-primary mt-0.5 text-end">
           {value || 0}
         </p>
       </div>

@@ -152,7 +152,7 @@ export default function ProfileDropdown({
                   <i className={option.icon}></i>
                   {option.label}
                   {user?.theme === option.value && (
-                    <i className="bi-check2 ml-auto"></i>
+                    <i className="bi-check2 ms-auto"></i>
                   )}
                 </DropdownMenuItem>
               ))}
@@ -194,7 +194,7 @@ export default function ProfileDropdown({
 
         <DropdownMenuItem asChild>
           <div onClick={() => signOut()} className="whitespace-nowrap">
-            <i className="bi-box-arrow-left" />
+            <i className="bi-box-arrow-left rtl:inline-block rtl:-scale-x-100" />
             {t("logout")}
           </div>
         </DropdownMenuItem>

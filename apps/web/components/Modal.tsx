@@ -81,7 +81,7 @@ export default function Modal({
                 variant="ghost"
                 size="icon"
                 onClick={toggleModal as MouseEventHandler<HTMLButtonElement>}
-                className="absolute top-4 right-3 z-10 rounded-full"
+                className="absolute top-4 end-3 z-10 rounded-full"
               >
                 <i
                   className="bi-x text-neutral text-xl"

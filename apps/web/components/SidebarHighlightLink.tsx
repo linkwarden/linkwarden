@@ -74,7 +74,7 @@ export default function SidebarHighlightLink({
                         className={cn(
                           expanded
                             ? "bi-caret-down-fill"
-                            : "bi-caret-right-fill",
+                            : "bi-caret-right-fill rtl:inline-block rtl:-scale-x-100",
                           "opacity-50 hover:opacity-100 duration-200"
                         )}
                       ></i>

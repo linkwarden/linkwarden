@@ -328,7 +328,7 @@ const Page: NextPageWithLayout = () => {
 
         <div>
           <div className="flex items-center gap-2 w-full rounded-md h-8">
-            <p className="text-red-500 dark:text-red-500 truncate w-full pr-7 text-3xl font-thin">
+            <p className="text-red-500 dark:text-red-500 truncate w-full pe-7 text-3xl font-thin">
               {t("delete_account")}
             </p>
           </div>

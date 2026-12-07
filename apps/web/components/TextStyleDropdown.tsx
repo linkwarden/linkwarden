@@ -178,7 +178,7 @@ const TextStyleDropdown = (props: Props) => {
             </DropdownMenuCheckboxItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pr-0">
+        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pe-0">
           <div className="flex items-center gap-2">
             <FormatSize className="text-lg" />
             {t("font_size")}
@@ -219,7 +219,7 @@ const TextStyleDropdown = (props: Props) => {
             </Button>
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pr-0">
+        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pe-0">
           <div className="flex items-center gap-2">
             <FormatLineSpacing className="text-lg" />
             {t("line_height")}
@@ -260,7 +260,7 @@ const TextStyleDropdown = (props: Props) => {
             </Button>
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pr-0">
+        <DropdownMenuLabel className="flex items-center justify-between font-normal gap-2 pe-0">
           <div className="flex items-center gap-2">
             <FitWidth className="text-lg" />
             {t("line_width")}

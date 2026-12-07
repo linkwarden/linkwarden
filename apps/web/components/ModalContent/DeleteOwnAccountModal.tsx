@@ -146,7 +146,7 @@ export default function DeleteOwnAccountModal({ onClose }: Props) {
         </fieldset>
 
         <Button
-          className="ml-auto"
+          className="ms-auto"
           variant="destructive"
           disabled={!canDelete || submitLoader}
           onClick={submit}
