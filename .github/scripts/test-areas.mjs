@@ -53,6 +53,7 @@ const suites = {
       Permissions: [
         "tests/public/archive-upload-permissions.spec.ts",
         "tests/public/collection-parents.spec.ts",
+        "tests/public/drawer-dropdowns.spec.ts",
         "tests/public/link-update-permissions.spec.ts",
         "tests/public/session-revocation.spec.ts",
       ],
