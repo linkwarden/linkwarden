@@ -236,38 +236,95 @@ describe("clearCookieBanners", () => {
     expect(given.filter(Boolean)).toHaveLength(30);
   });
 
-  // The page can call the function autoconsent uses to reach the worker
-  it("ignores messages from frames it didn't give its script", async (ctx) => {
+  // Messages are only collected from frames given the script
+  it("ignores messages waiting in a frame it didn't give its script", async (ctx) => {
     if (!browser) return ctx.skip();
     const { context, page } = await open("https://blog.test/", {
       "https://blog.test/": `<p>A post</p>
-        <iframe srcdoc="<p>Not a web address</p>"></iframe>
+        <iframe srcdoc="<p>Not a web address</p><script>
+          window.__linkwardenAutoconsentOutbox = () => JSON.stringify([
+            { type: 'init', url: location.href },
+            { type: 'popupFound', cmp: 'x', url: location.href },
+          ]);
+          window.autoconsentReceiveMessage = (message) => {
+            window.received = message;
+          };
+        </script>"></iframe>
         ${unknownBanner(["Accept all"])}`,
     });
     const frame = page.frames().find((f) => f.url() === "about:srcdoc")!;
 
-    const clearing = clearCookieBanners(page);
-    // Called once the function is there, while banners are being cleared
-    await frame.waitForFunction(() => (window as any).autoconsentSendMessage);
-    await frame.evaluate(async () => {
-      const send = (window as any).autoconsentSendMessage;
-      (window as any).autoconsentReceiveMessage = (message: any) => {
-        (window as any).received = message;
-      };
-      await send({ type: "init", url: location.href });
-      await send({ type: "eval", id: "1", code: "window.evaluated = true" });
-      await send({ type: "popupFound", cmp: "x", url: location.href });
-    });
-    await clearing;
-
-    expect(
-      await frame.evaluate(() => [
-        (window as any).received,
-        (window as any).evaluated,
-      ])
-    ).toEqual([undefined, undefined]);
+    expect(await clearCookieBanners(page)).toBe(true);
+    expect(await choice(page)).toBe("Accept all");
+    expect(await frame.evaluate(() => (window as any).received)).toBe(
+      undefined
+    );
     await context.close();
   });
+
+  // A hostile page, doing what it can to make the worker hold on to memory,
+  // for as long as it stays open
+  it.for([
+    {
+      name: "sends messages as fast as it can",
+      script: `const flood = () => {
+          for (let i = 0; i < 2000; i++) window.autoconsentSendMessage({});
+          setTimeout(flood, 0);
+        };
+        flood();`,
+    },
+    {
+      name: "answers every message with something huge",
+      script: `const huge = "x".repeat(20_000_000);
+        window.autoconsentReceiveMessage = () => huge;
+        window.__linkwardenAutoconsentOutbox = () =>
+          JSON.stringify(Array.from({ length: 50 }, () => ({ type: "init" })));`,
+    },
+    {
+      name: "hands over something huge when its messages are collected",
+      script: `const huge = "x".repeat(20_000_000);
+        window.__linkwardenAutoconsentOutbox = () => huge;`,
+    },
+  ])(
+    "keeps the worker's memory in check when a page $name",
+    { timeout: 60_000 },
+    async ({ script }, ctx) => {
+      if (!browser) return ctx.skip();
+      const { context, page } = await open("https://hostile.test/", {
+        "https://hostile.test/": `<p>An article</p>${unknownBanner([
+          "Accept all",
+        ])}<script>
+          const wait = setInterval(() => {
+            if (!window.autoconsentSendMessage) return;
+            clearInterval(wait);
+            ${script}
+          }, 5);
+        </script>`,
+      });
+
+      const heapBefore = process.memoryUsage().heapUsed;
+      let peak = heapBefore;
+      const sampler = setInterval(() => {
+        peak = Math.max(peak, process.memoryUsage().heapUsed);
+      }, 50);
+
+      try {
+        await clearCookieBanners(page);
+        // About as long as the rest of an archive takes
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      } finally {
+        clearInterval(sampler);
+      }
+
+      const closing = await Promise.race([
+        context.close().then(() => "closed"),
+        new Promise((resolve) => setTimeout(() => resolve("stuck"), 10_000)),
+      ]);
+
+      expect(Math.round((peak - heapBefore) / 1e6)).toBeLessThan(150);
+      expect(closing).toBe("closed");
+    }
+  );
 
   // Playwright reports an address change by script as a navigation
   it("finishes quickly on a page that keeps changing its address", async (ctx) => {
@@ -302,6 +359,38 @@ describe("clearCookieBanners", () => {
 
     expect(await clearCookieBanners(page)).toBe(true);
     expect(await choice(page)).toBe("Accept all");
+    await context.close();
+  });
+
+  // Consent tools can be set to reload the page once a choice is made, which
+  // takes autoconsent's last messages with it
+  it("finishes quickly when answering the banner reloads the page", async (ctx) => {
+    if (!browser) return ctx.skip();
+    const { context, page } = await open("https://news.test/", {
+      "https://news.test/": `<p>News</p>
+        <div id="notice" style="position: fixed; bottom: 0; left: 0;
+          right: 0; padding: 24px; background: white">
+          <p>We use cookies to improve your experience and to show you
+          personalised ads. You can choose which cookies we use.</p>
+          <button onclick="document.cookie = 'consent=1; path=/';
+            location.reload()">Accept all</button>
+        </div>
+        <script>
+          if (document.cookie.includes("consent=1")) {
+            document.getElementById("notice").remove();
+          }
+        </script>`,
+    });
+    const navigations: string[] = [];
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigations.push(frame.url());
+    });
+
+    const started = Date.now();
+    expect(await clearCookieBanners(page)).toBe(true);
+    expect(Date.now() - started).toBeLessThan(4_000);
+    expect(navigations).toEqual(["https://news.test/"]);
+    expect(await page.locator("#notice").count()).toBe(0);
     await context.close();
   });
 

@@ -1,5 +1,6 @@
 import http from "http";
 import net from "net";
+import { pipeline } from "stream";
 import { resolveHostnameForServerSideFetch } from "@linkwarden/lib/ssrf";
 
 /**
@@ -25,6 +26,25 @@ const CONNECT_TIMEOUT_MS = 15_000;
 // How long an open connection may sit with nothing sent either way. A page
 // load waits 30 seconds for a slow server to answer, so this has to be longer.
 const IDLE_TIMEOUT_MS = 60_000;
+
+// How long each of a host's addresses gets to answer before the next one is
+// tried. Node's default, 250ms, gives up on far-away servers, and on any
+// server after one lost packet, and the address it moves on to may be one
+// this machine can't reach at all (IPv6 where there's none).
+const ATTEMPT_TIMEOUT_MS = 2_500;
+
+// Headers meant for the proxy rather than the site. Chrome's Proxy-Connection
+// would tell the site a proxy is in use.
+const HOP_BY_HOP_HEADERS = [
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "upgrade",
+];
 
 // Resolves the host once and returns a lookup that hands back only the
 // addresses that passed the check, so the socket can't land anywhere else and
@@ -82,7 +102,13 @@ function handleConnect(
   resolvePinnedLookup(host)
     .then((lookup) => {
       const serverSocket = net.connect(
-        { host, port, lookup, autoSelectFamily: true },
+        {
+          host,
+          port,
+          lookup,
+          autoSelectFamily: true,
+          autoSelectFamilyAttemptTimeout: ATTEMPT_TIMEOUT_MS,
+        },
         () => {
           serverSocket.setTimeout(IDLE_TIMEOUT_MS);
           clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -103,7 +129,25 @@ function handleConnect(
     });
 }
 
+function headersForSite(req: http.IncomingMessage, host: string) {
+  const headers: http.OutgoingHttpHeaders = { ...req.headers };
+  const named = String(req.headers.connection ?? "")
+    .toLowerCase()
+    .split(",")
+    .map((name) => name.trim());
+
+  for (const name of HOP_BY_HOP_HEADERS.concat(named)) delete headers[name];
+
+  // Preserve the original Host so virtual-hosted servers respond correctly
+  // even though we connect by IP.
+  headers.host = host;
+  return headers;
+}
+
 // Plain HTTP forward-proxy requests arrive in absolute form ("GET http://...").
+// When the site isn't allowed or can't be reached, the connection is closed
+// without an answer, so the browser fails the request the way it would
+// without a proxy, rather than showing (and archiving) a blank error page.
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   let target: URL;
   try {
@@ -122,34 +166,37 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
 
   resolvePinnedLookup(hostname)
     .then((lookup) => {
-      const proxyReq = http.request(
-        {
-          host: hostname,
-          lookup,
-          port: Number(target.port) || 80,
-          method: req.method,
-          path: target.pathname + target.search,
-          // Preserve the original Host so virtual-hosted servers respond
-          // correctly even though we connect by IP.
-          headers: { ...req.headers, host: target.host },
-          timeout: CONNECT_TIMEOUT_MS,
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-          proxyRes.pipe(res);
-        }
-      );
+      // http passes the socket options it doesn't use on to net.connect,
+      // though its types don't list them
+      const options: http.RequestOptions &
+        Pick<net.TcpNetConnectOpts, "autoSelectFamilyAttemptTimeout"> = {
+        host: hostname,
+        lookup,
+        autoSelectFamilyAttemptTimeout: ATTEMPT_TIMEOUT_MS,
+        port: Number(target.port) || 80,
+        method: req.method,
+        path: target.pathname + target.search,
+        headers: headersForSite(req, target.host),
+        timeout: IDLE_TIMEOUT_MS,
+      };
 
-      proxyReq.on("error", () => {
-        if (!res.headersSent) res.writeHead(502);
-        res.end();
+      const proxyReq = http.request(options, (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        // An answer cut off on one side is cut off on the other
+        pipeline(proxyRes, res, () => {});
+      });
+
+      proxyReq.on("timeout", () => proxyReq.destroy());
+      proxyReq.on("error", () => res.destroy());
+
+      // The browser gave up before the answer came through
+      res.on("close", () => {
+        if (!res.writableFinished) proxyReq.destroy();
       });
 
       req.pipe(proxyReq);
     })
-    .catch(() => {
-      res.writeHead(403).end();
-    });
+    .catch(() => res.destroy());
 }
 
 /**

@@ -197,10 +197,7 @@ export default async function archiveHandler(
 
           // Images and sections that only load once scrolled to
           if (archiveScreenshotOrPdf || archiveMonolith) {
-            await page.evaluate(
-              autoScroll,
-              Number(process.env.AUTOSCROLL_TIMEOUT) || 30
-            );
+            await scrollThroughPage(page);
           }
 
           // Screenshot/PDF
@@ -268,6 +265,22 @@ async function waitForPageToSettle(page: Page) {
   await page
     .waitForLoadState("networkidle", { timeout: 5_000 })
     .catch(() => {});
+}
+
+// A page that navigates while it's scrolled (a consent tool reloading it once
+// its banner is answered, or a refresh tag) stops the scroll. The new page is
+// waited for and scrolled once more, rather than failing every format.
+async function scrollThroughPage(page: Page) {
+  const timeout = Number(process.env.AUTOSCROLL_TIMEOUT) || 30;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await page.evaluate(autoScroll, timeout);
+      return;
+    } catch {
+      await waitForPageToSettle(page);
+    }
+  }
 }
 
 // Determine the type of the link based on its content-type header.

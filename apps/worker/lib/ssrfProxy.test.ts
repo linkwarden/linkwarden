@@ -104,13 +104,15 @@ describe("ssrfProxy", () => {
     }
   });
 
+  // Closing the connection is what makes a browser fail the request, rather
+  // than show an error page as the site's
   it("refuses to forward a request to an internal address", async () => {
     for (const url of [
       `http://127.0.0.1:${port}/`,
       `http://localhost:${port}/`,
       `http://[::1]:${port}/`,
     ]) {
-      expect((await viaForward(url)).status, url).toBe(403);
+      await expect(viaForward(url), url).rejects.toThrow("socket hang up");
     }
   });
 

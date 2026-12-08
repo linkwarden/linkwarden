@@ -25,6 +25,7 @@ const config: Config = {
   // The page has already settled, and each retry past this one waits for the
   // page to change, for up to a minute
   detectRetries: 1,
+  // Rules run their code in the page itself, so no eval messages are sent
   isMainWorld: true,
   prehideTimeout: 2000,
   // Only reports what it finds, the banner search below is what clicks
@@ -55,6 +56,36 @@ const ACTION_TIMEOUT_MS = 10_000;
 // How many times the script is given to frames inside the page, since
 // ad-heavy pages open and reload frames all the time
 const MAX_FRAME_INJECTIONS = 30;
+// How often each frame's messages are collected
+const POLL_INTERVAL_MS = 100;
+
+// autoconsent sends its messages through window.autoconsentSendMessage. They
+// wait in the page until they're collected, rather than the page being given
+// a function that calls the worker, which a page could call faster than the
+// worker can answer, for as long as it stays open. The page shares
+// autoconsent's world, so it can add its own messages, but only so many are
+// kept and collected at a time.
+const OUTBOX = "__linkwardenAutoconsentOutbox";
+const MAX_WAITING_MESSAGES = 1_000;
+const MAX_MESSAGES_PER_POLL = 50;
+const MAX_POLL_LENGTH = 1_000_000;
+
+const withOutbox = (script: string) => `(() => {
+  if ("autoconsentReceiveMessage" in window) return;
+  const outbox = [];
+  window.autoconsentSendMessage = (message) => {
+    if (outbox.length < ${MAX_WAITING_MESSAGES}) outbox.push(message);
+    return Promise.resolve();
+  };
+  window.${OUTBOX} = () => {
+    try {
+      return JSON.stringify(outbox.splice(0, ${MAX_MESSAGES_PER_POLL}));
+    } catch {
+      return "[]";
+    }
+  };
+${script}
+})()`;
 
 type Assets = {
   script: string;
@@ -79,9 +110,8 @@ function loadAssets(): Assets {
     ) as { autoconsent: AutoConsentCMPRule[] };
 
     assets = {
-      script: fs.readFileSync(
-        path.join(dist, "autoconsent.playwright.js"),
-        "utf8"
+      script: withOutbox(
+        fs.readFileSync(path.join(dist, "autoconsent.playwright.js"), "utf8")
       ),
       // The full rules, since the compact ones have no steps for accepting
       rules: rules.autoconsent,
@@ -135,6 +165,10 @@ function canAccept(cmp: unknown) {
 type FrameState = {
   url: string;
   status: "started" | "nothing" | "detected" | "acting" | "finished";
+  // autoconsent asks for its rules once, and is told to reject or hide a
+  // banner once, however many times the page asks
+  initialized?: boolean;
+  optingOut?: boolean;
 };
 
 let loadFailureLogged = false;
@@ -160,13 +194,14 @@ export default async function clearCookieBanners(page: Page) {
   let active = true;
   let cleared = false;
 
-  // Resolves to whether the frame handled the message without an error
+  // Resolves to whether the frame handled the message without an error.
+  // Nothing comes back from the page, whatever it has put in autoconsent's
+  // place.
   const send = (frame: Frame, message: BackgroundMessage) =>
     frame
-      .evaluate(
-        (message) => (window as any).autoconsentReceiveMessage?.(message),
-        message
-      )
+      .evaluate(async (message) => {
+        await (window as any).autoconsentReceiveMessage?.(message);
+      }, message)
       .then(
         () => true,
         () => false
@@ -175,10 +210,10 @@ export default async function clearCookieBanners(page: Page) {
   const inject = async (frame: Frame) => {
     const url = frame.url();
     const known = frames.get(frame);
-    if (!active || known?.url === url) return;
+    if (!active) return;
 
     // A script changing the address keeps the page, and the autoconsent
-    // running in it
+    // running in it. The address can't tell, since a reload keeps it too.
     if (
       known &&
       (await frame
@@ -188,6 +223,11 @@ export default async function clearCookieBanners(page: Page) {
       known.url = url;
       return;
     }
+
+    // A frame that moves on mid-click was most likely moved on by the click,
+    // as consent tools reload the page once a choice is made, and its last
+    // messages went with it
+    if (known?.status === "acting") cleared = true;
 
     // Whatever the frame showed before is gone
     frames.delete(frame);
@@ -210,35 +250,38 @@ export default async function clearCookieBanners(page: Page) {
     });
   };
 
-  // The page can call this too, so messages are only taken from frames given
-  // the script
-  const handleMessage = async (frame: Frame, message: unknown) => {
-    const state = frames.get(frame);
-    if (!active || !state) return;
+  // Rejects or hides the banner, where accepting it isn't possible or didn't
+  // work. An error means no result is coming to say it's done.
+  const optOut = async (frame: Frame, state: FrameState) => {
+    if (state.optingOut || frames.get(frame) !== state) return;
+    state.optingOut = true;
+
+    if (!(await send(frame, { type: "optOut" }))) state.status = "finished";
+  };
+
+  // Messages are only collected from frames given the script, but the page
+  // can add to them, so each one is checked
+  const handleMessage = async (
+    frame: Frame,
+    state: FrameState,
+    message: unknown
+  ) => {
+    if (!active || frames.get(frame) !== state) return;
     if (typeof message !== "object" || message === null) return;
 
     const msg = message as ContentScriptMessage;
 
     switch (msg.type) {
       case "init":
+        if (state.initialized) return;
+        state.initialized = true;
+
         await send(frame, {
           type: "initResp",
           config,
           rules: { autoconsent: rulesFor(state.url, !frame.parentFrame()) },
         });
         return;
-
-      case "eval": {
-        if (typeof msg.code !== "string") return;
-
-        let result: unknown = false;
-        try {
-          result = await frame.evaluate(msg.code);
-        } catch {}
-
-        await send(frame, { type: "evalResp", id: msg.id, result });
-        return;
-      }
 
       case "report":
         if (
@@ -260,18 +303,17 @@ export default async function clearCookieBanners(page: Page) {
         if (state.status === "acting" || state.status === "finished") return;
         state.status = "acting";
 
-        // An error means no result is coming, either to fall back from or to
-        // say it's done
+        // An error means no result is coming to fall back from
         const accepting =
           canAccept(msg.cmp) && (await send(frame, { type: "optIn" }));
-        if (!accepting && !(await send(frame, { type: "optOut" }))) {
-          state.status = "finished";
-        }
+        if (!accepting) await optOut(frame, state);
         return;
       }
 
       case "optInResult":
-        if (typeof msg.result !== "boolean") return;
+        if (typeof msg.result !== "boolean" || state.status !== "acting") {
+          return;
+        }
 
         if (msg.result) {
           cleared = true;
@@ -280,13 +322,14 @@ export default async function clearCookieBanners(page: Page) {
         }
 
         // Accepting didn't work, so reject or hide it instead
-        if (!(await send(frame, { type: "optOut" }))) {
-          state.status = "finished";
-        }
+        await optOut(frame, state);
         return;
 
       case "optOutResult":
-        if (typeof msg.result !== "boolean") return;
+        if (typeof msg.result !== "boolean" || state.status !== "acting") {
+          return;
+        }
+
         if (msg.result) cleared = true;
         state.status = "finished";
         return;
@@ -298,13 +341,41 @@ export default async function clearCookieBanners(page: Page) {
     }
   };
 
-  try {
-    await page.exposeBinding("autoconsentSendMessage", ({ frame }, message) =>
-      handleMessage(frame, message)
-    );
-  } catch {
-    return false;
-  }
+  const polling = new Set<Frame>();
+
+  // Collects a frame's waiting messages and handles them in order. A frame
+  // that doesn't answer holds up only itself, since the loop below doesn't
+  // wait on it.
+  const poll = async (frame: Frame, state: FrameState) => {
+    polling.add(frame);
+
+    try {
+      const batch = await frame
+        .evaluate(
+          ({ outbox, maxLength }) => {
+            const batch = (window as any)[outbox]?.();
+            return typeof batch === "string" && batch.length <= maxLength
+              ? batch
+              : "[]";
+          },
+          { outbox: OUTBOX, maxLength: MAX_POLL_LENGTH }
+        )
+        .catch(() => "[]");
+
+      let messages: unknown = [];
+      try {
+        messages = JSON.parse(batch);
+      } catch {}
+
+      if (!Array.isArray(messages)) return;
+
+      for (const message of messages) {
+        await handleMessage(frame, state, message);
+      }
+    } finally {
+      polling.delete(frame);
+    }
+  };
 
   page.on("framenavigated", inject);
   const started = Date.now();
@@ -312,6 +383,18 @@ export default async function clearCookieBanners(page: Page) {
 
   try {
     while (Date.now() - started < ACTION_TIMEOUT_MS) {
+      for (const [frame, state] of frames) {
+        if (frame.isDetached()) {
+          // Taken away mid-click, most likely by the click
+          if (state.status === "acting") cleared = true;
+          frames.delete(frame);
+        } else if (state.status !== "finished" && !polling.has(frame)) {
+          poll(frame, state).catch(() => {});
+        }
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
       const statuses = [...frames]
         .filter(([frame]) => !frame.isDetached())
         .map(([, state]) => state.status);
@@ -326,8 +409,6 @@ export default async function clearCookieBanners(page: Page) {
       ) {
         break;
       }
-
-      await new Promise((resolve) => setTimeout(resolve, 100));
     }
   } finally {
     active = false;
