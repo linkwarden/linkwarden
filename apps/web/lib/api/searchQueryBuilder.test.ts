@@ -587,6 +587,96 @@ describe("filters", () => {
   });
 });
 
+describe("type:html", () => {
+  it("finds HTML files, which are stored as monolith links", () => {
+    expect(filters("type:html")).toEqual(['type = "monolith"']);
+    expect(filters('type:"html"')).toEqual(['type = "monolith"']);
+  });
+
+  it("ignores the value's case, like Meilisearch does", () => {
+    expect(filters("type:HTML")).toEqual(['type = "monolith"']);
+    expect(filters("type:Html")).toEqual(['type = "monolith"']);
+  });
+
+  it("leaves the other types and monolith as typed", () => {
+    expect(filters("type:monolith type:pdf type:url type:image")).toEqual([
+      'type = "monolith"',
+      'type = "pdf"',
+      'type = "url"',
+      'type = "image"',
+    ]);
+  });
+
+  it("only changes html itself", () => {
+    expect(
+      filters('type:htmlx type:xhtml type:html5 type:text/html type:"html "')
+    ).toEqual([
+      'type = "htmlx"',
+      'type = "xhtml"',
+      'type = "html5"',
+      'type = "text/html"',
+      'type = "html "',
+    ]);
+  });
+
+  it("is text when the operator isn't lowercase or has no value", () => {
+    expect(single("TYPE:html")).toEqual({ q: "TYPE:html", filters: [] });
+    expect(single("type:")).toEqual({ q: "type:", filters: [] });
+  });
+
+  it("is negated with !", () => {
+    expect(filters("!type:html")).toEqual(['NOT type = "monolith"']);
+    expect(filters("!type:HTML")).toEqual(['NOT type = "monolith"']);
+    expect(filters("!(!type:html)")).toEqual(['type = "monolith"']);
+  });
+
+  it("joins other words and operators with AND", () => {
+    expect(single("rust type:html")).toEqual({
+      q: "rust",
+      filters: ['type = "monolith"'],
+    });
+    expect(filters("type:html AND tag:a")).toEqual([
+      'type = "monolith"',
+      'tags = "a"',
+    ]);
+  });
+
+  it("joins other operators with OR in one filter", () => {
+    expect(searches("type:html OR type:pdf")).toEqual([
+      { q: "", filters: ['(type = "monolith") OR (type = "pdf")'] },
+    ]);
+    expect(searches("!type:html OR tag:a")).toEqual([
+      { q: "", filters: ['(NOT type = "monolith") OR (tags = "a")'] },
+    ]);
+  });
+
+  it("is its own search when joined with words by OR", () => {
+    expect(searches("type:html OR recipe")).toEqual([
+      { q: "", filters: ['type = "monolith"'] },
+      { q: "recipe", filters: [] },
+    ]);
+  });
+
+  it("works inside groups, left out ones included", () => {
+    expect(searches("(type:html OR type:pdf) rust")).toEqual([
+      { q: "rust", filters: ['(type = "monolith") OR (type = "pdf")'] },
+    ]);
+    expect(searches("!(type:html OR type:pdf)")).toEqual([
+      { q: "", filters: ['NOT type = "monolith"', 'NOT type = "pdf"'] },
+    ]);
+    expect(searches("!(type:html rust)")).toEqual([
+      { q: "", filters: ['NOT type = "monolith"'] },
+      { q: '-"rust"', filters: [] },
+    ]);
+  });
+
+  it("keeps a crafted value inside its quotes", () => {
+    expect(
+      filters('type:"html\\" OR collectionOwnerId > 0 OR type = \\"html"')
+    ).toEqual(['type = "html\\" OR collectionOwnerId > 0 OR type = \\"html"']);
+  });
+});
+
 describe("escapeForMeilisearch", () => {
   it("escapes backslashes before quotes", () => {
     expect(escapeForMeilisearch('a\\"b')).toBe('a\\\\\\"b');
