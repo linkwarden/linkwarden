@@ -397,26 +397,20 @@ describe("POST /api/v1/archives/[linkId], uploaded HTML files", () => {
     expect(after.type).toBe("monolith");
   });
 
-  it("queues a replaced file for a new reader view", async () => {
+  it("replaces the file and nothing else, since nothing else is made from it", async () => {
     const owner = await createUser("owner");
     const collection = await createCollection(owner.id);
+    const preservedAt = new Date("2026-04-05T06:07:08.000Z");
     const link = await createLink(collection.id, owner.id, {
       type: "monolith",
-      monolith: "archives/x/old.html",
+      monolith: `archives/${collection.id}/old.html`,
       preview: "unavailable",
-      readable: "archives/x/old_readability.json",
-      textContent: "old text",
-      lastPreserved: new Date(),
+      lastPreserved: preservedAt,
       indexVersion: 3,
     });
 
-    const readablePath = `archives/${collection.id}/${link.id}_readability.json`;
-    files.set(readablePath, Buffer.from('{"textContent":"old text"}'));
-
     const res = await upload(owner.id, link.id, 4, htmlFile("replacement"));
     expect(res.status).toBe(200);
-    // Otherwise still served as format 3 if the new file gets no reader view
-    expect(files.has(readablePath)).toBe(false);
 
     const after = await prisma.link.findUniqueOrThrow({
       where: { id: link.id },
@@ -424,10 +418,10 @@ describe("POST /api/v1/archives/[linkId], uploaded HTML files", () => {
     expect(
       files.get(`archives/${collection.id}/${link.id}.html`)?.toString()
     ).toContain("replacement");
+    expect(after.monolith).toBe(`archives/${collection.id}/${link.id}.html`);
     expect(after.readable).toBeNull();
-    expect(after.textContent).toBeNull();
-    expect(after.lastPreserved).toBeNull();
-    expect(after.indexVersion).toBeNull();
+    expect(after.lastPreserved?.toISOString()).toBe(preservedAt.toISOString());
+    expect(after.indexVersion).toBe(3);
     expect(after.preview).toBe("unavailable");
   });
 

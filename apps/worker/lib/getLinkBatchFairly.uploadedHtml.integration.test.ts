@@ -155,52 +155,30 @@ describe("getLinkBatchFairly, links without an address", () => {
 });
 
 describe("getLinkBatchFairly, uploaded HTML files", () => {
-  it("picks an uploaded HTML file for its reader view, once", async () => {
-    const { collection, link } = await setup();
-
-    const waiting = await link({
-      type: "monolith",
-      monolith: `archives/${collection.id}/1.html`,
-    });
-    const done = await link({
-      type: "monolith",
-      monolith: `archives/${collection.id}/2.html`,
-      lastPreserved: new Date(),
-    });
-
-    const picked = await pickAll();
-    expect(picked).toContain(waiting);
-    expect(picked).not.toContain(done);
-  });
-
-  it("counts it among the links left", async () => {
+  it("leaves an HTML file without an address alone, like a PDF", async () => {
     const { collection, link } = await setup();
     const { countLinksLeft } = await load();
-
     const before = await countLinksLeft("links");
-    await link({
-      type: "monolith",
-      monolith: `archives/${collection.id}/3.html`,
-    });
-    await link({ type: "monolith" });
-
-    expect(await countLinksLeft("links")).toBe(before + 1);
-  });
-
-  it("leaves it out of AI tagging, which needs an address", async () => {
-    const { collection, link } = await setup();
-    const { default: getLinkBatchFairly } = await load();
 
     const file = await link({
       type: "monolith",
-      monolith: `archives/${collection.id}/4.html`,
-      lastPreserved: new Date(),
-      aiTagged: false,
+      monolith: `archives/${collection.id}/1.html`,
+      preview: "unavailable",
     });
 
-    const picked = (
-      await getLinkBatchFairly({ maxBatchLinks: 50, mode: "tags" })
-    ).map((l) => l.id);
-    expect(picked).not.toContain(file);
+    expect(await pickAll()).not.toContain(file);
+    expect(await countLinksLeft("links")).toBe(before);
+  });
+
+  it("picks an HTML file with an address, the way it picks SingleFile uploads", async () => {
+    const { collection, link } = await setup();
+
+    const saved = await link({
+      url: "https://example.com/saved",
+      monolith: `archives/${collection.id}/2.html`,
+      clientSide: true,
+    });
+
+    expect(await pickAll()).toContain(saved);
   });
 });

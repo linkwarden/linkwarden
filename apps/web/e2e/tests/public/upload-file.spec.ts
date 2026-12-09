@@ -138,6 +138,48 @@ test.describe("Upload File", { tag: "@uploads" }, () => {
     );
   });
 
+  test("gives an HTML file the address it was saved from, like a SingleFile upload", async ({
+    page,
+    request,
+  }) => {
+    const user = await createUser(request, "uploader");
+    await login(page, user);
+
+    const marker = `saved-page-${unique()}`;
+    // The server never fetches localhost, so nothing leaves the machine
+    const url = `http://localhost/e2e-${marker}`;
+    const body = `<!DOCTYPE html> <html lang="en"><!--
+ Page saved with SingleFile 
+ url: ${url} 
+ saved date: Tue Dec 08 2026 10:00:00 GMT+0000 (Coordinated Universal Time)
+--><head><meta charset="utf-8"><title>${marker}</title></head><body><p>Saved copy</p></body></html>`;
+
+    await uploadThroughModal(page, {
+      name: "page.html",
+      mimeType: "text/html",
+      buffer: Buffer.from(body),
+    });
+    await expect(page.getByText("Created!")).toBeVisible({ timeout: 15000 });
+
+    // Named after the page, not the file
+    const link = await findLink(page, user, marker);
+    expect(link).toBeTruthy();
+    expect(link.url).toBe(url);
+    expect(link.type).toBe("url");
+    expect(link.monolith).toMatch(new RegExp(`/${link.id}\\.html$`));
+    expect(link.clientSide).toBe(true);
+
+    const archive = await request.get(`/api/v1/archives/${link.id}?format=4`, {
+      headers: auth(user),
+    });
+    expect(await archive.text()).toBe(body);
+
+    // The card shows the page's address
+    await expect(
+      card(page, marker).getByText("localhost", { exact: true })
+    ).toBeVisible();
+  });
+
   test("keeps someone outside the collection from reading an uploaded HTML file", async ({
     page,
     request,

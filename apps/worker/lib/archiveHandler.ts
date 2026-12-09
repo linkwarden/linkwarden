@@ -14,7 +14,6 @@ import keepDisplayedImages from "./preservationScheme/keepDisplayedImages";
 import clearCookieBanners from "./preservationScheme/clearCookieBanners";
 import imageHandler from "./preservationScheme/imageHandler";
 import pdfHandler from "./preservationScheme/pdfHandler";
-import handleUploadedHtml from "./preservationScheme/handleUploadedHtml";
 import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
 import { isArchivalTag } from "@linkwarden/lib/isArchivalTag";
 import { shortenText } from "@linkwarden/lib/shortenText";
@@ -33,50 +32,6 @@ export default async function archiveHandler(
   browser: Browser
 ) {
   const user = link.collection?.owner;
-
-  const archivalTags = link.tags.filter(isArchivalTag);
-  const archivalSettings: ArchivalSettings =
-    archivalTags.length > 0
-      ? {
-          archiveAsScreenshot: archivalTags.some(
-            (tag) => tag.archiveAsScreenshot
-          ),
-          archiveAsMonolith: archivalTags.some((tag) => tag.archiveAsMonolith),
-          archiveAsPDF: archivalTags.some((tag) => tag.archiveAsPDF),
-          archiveAsReadable: archivalTags.some((tag) => tag.archiveAsReadable),
-          archiveAsWaybackMachine: archivalTags.some(
-            (tag) => tag.archiveAsWaybackMachine
-          ),
-          aiTag: archivalTags.some((tag) => tag.aiTag),
-        }
-      : {
-          archiveAsScreenshot: user.archiveAsScreenshot,
-          archiveAsMonolith: user.archiveAsMonolith,
-          archiveAsPDF: user.archiveAsPDF,
-          archiveAsReadable: user.archiveAsReadable,
-          archiveAsWaybackMachine: user.archiveAsWaybackMachine,
-          aiTag: user.aiTaggingMethod !== AiTaggingMethod.DISABLED,
-        };
-
-  // An HTML file uploaded as its own Link only gets a reader view. That takes
-  // no browser or network, so it isn't skipped along with them.
-  if (!link.url && link.type === "monolith") {
-    try {
-      if (archivalSettings.archiveAsReadable && !link.readable) {
-        // Marked first, so a file that takes the worker down isn't read
-        // again after it restarts. A reader view that gets made replaces it.
-        await prisma.link.update({
-          where: { id: link.id },
-          data: { readable: "unavailable" },
-        });
-
-        await handleUploadedHtml(link);
-      }
-    } finally {
-      await finishPreservation(link);
-    }
-    return;
-  }
 
   let skipPreservation =
     (process.env.DISABLE_BROWSER || process.env.DISABLE_PRESERVATION) ===
@@ -134,6 +89,30 @@ export default async function archiveHandler(
 
   createFolder({ filePath: `archives/preview/${link.collectionId}` });
   createFolder({ filePath: `archives/${link.collectionId}` });
+
+  const archivalTags = link.tags.filter(isArchivalTag);
+  const archivalSettings: ArchivalSettings =
+    archivalTags.length > 0
+      ? {
+          archiveAsScreenshot: archivalTags.some(
+            (tag) => tag.archiveAsScreenshot
+          ),
+          archiveAsMonolith: archivalTags.some((tag) => tag.archiveAsMonolith),
+          archiveAsPDF: archivalTags.some((tag) => tag.archiveAsPDF),
+          archiveAsReadable: archivalTags.some((tag) => tag.archiveAsReadable),
+          archiveAsWaybackMachine: archivalTags.some(
+            (tag) => tag.archiveAsWaybackMachine
+          ),
+          aiTag: archivalTags.some((tag) => tag.aiTag),
+        }
+      : {
+          archiveAsScreenshot: user.archiveAsScreenshot,
+          archiveAsMonolith: user.archiveAsMonolith,
+          archiveAsPDF: user.archiveAsPDF,
+          archiveAsReadable: user.archiveAsReadable,
+          archiveAsWaybackMachine: user.archiveAsWaybackMachine,
+          aiTag: user.aiTaggingMethod !== AiTaggingMethod.DISABLED,
+        };
 
   try {
     await Promise.race([
@@ -254,7 +233,26 @@ export default async function archiveHandler(
       clearTimeout(timeoutId);
     }
 
-    await finishPreservation(link);
+    const finalLink = await prisma.link.findUnique({
+      where: { id: link.id },
+    });
+
+    if (finalLink) {
+      await prisma.link.update({
+        where: { id: link.id },
+        data: {
+          lastPreserved: new Date().toISOString(),
+          readable: !finalLink.readable ? "unavailable" : undefined,
+          image: !finalLink.image ? "unavailable" : undefined,
+          monolith: !finalLink.monolith ? "unavailable" : undefined,
+          pdf: !finalLink.pdf ? "unavailable" : undefined,
+          preview: !finalLink.preview ? "unavailable" : undefined,
+          indexVersion: null,
+        },
+      });
+    } else {
+      await removeFiles(link.id, link.collectionId);
+    }
 
     await context?.close().catch(() => {});
   }
@@ -282,31 +280,6 @@ async function scrollThroughPage(page: Page) {
     } catch {
       await waitForPageToSettle(page);
     }
-  }
-}
-
-// Marks the formats still missing as unavailable, or removes the files of a
-// Link deleted in the meantime
-async function finishPreservation(link: LinkWithCollectionOwnerAndTags) {
-  const finalLink = await prisma.link.findUnique({
-    where: { id: link.id },
-  });
-
-  if (finalLink) {
-    await prisma.link.update({
-      where: { id: link.id },
-      data: {
-        lastPreserved: new Date().toISOString(),
-        readable: !finalLink.readable ? "unavailable" : undefined,
-        image: !finalLink.image ? "unavailable" : undefined,
-        monolith: !finalLink.monolith ? "unavailable" : undefined,
-        pdf: !finalLink.pdf ? "unavailable" : undefined,
-        preview: !finalLink.preview ? "unavailable" : undefined,
-        indexVersion: null,
-      },
-    });
-  } else {
-    await removeFiles(link.id, link.collectionId);
   }
 }
 

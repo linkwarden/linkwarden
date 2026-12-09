@@ -1,12 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import formidable from "formidable";
 import fs from "fs";
-import {
-  readFile,
-  createFile,
-  createFolder,
-  removeFile,
-} from "@linkwarden/filesystem";
+import { readFile, createFile, createFolder } from "@linkwarden/filesystem";
 import { generatePreview } from "@linkwarden/lib/generatePreview";
 import verifyToken from "@/lib/api/verifyToken";
 import verifyUser from "@/lib/api/verifyUser";
@@ -266,8 +261,8 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const isImage = mimetype?.includes("image");
       const isHTML = mimetype === "text/html";
 
-      // An HTML file uploaded as its own Link has no page to take a preview
-      // of, and the worker makes its reader view from the file
+      // An HTML file uploaded as its own Link is kept as a file, like a PDF:
+      // there's no page to take a preview of
       const isUploadedHTML =
         isHTML && !isPreview && !link.url && link.type === "monolith";
 
@@ -284,13 +279,6 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
           data: fileBuffer,
         });
       }
-
-      // The reader view of the file this one replaces, which would otherwise
-      // still be served if the new file doesn't get one
-      if (isUploadedHTML)
-        await removeFile({
-          filePath: `archives/${collectionPermissions.id}/${linkId}_readability.json`,
-        });
 
       // Update link in DB
       const updateLink = await prisma.link.update({
@@ -313,15 +301,6 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
               : undefined,
           clientSide: true,
           updatedAt: new Date().toISOString(),
-          // A new file needs a new reader view
-          ...(isUploadedHTML
-            ? {
-                readable: null,
-                textContent: null,
-                lastPreserved: null,
-                indexVersion: null,
-              }
-            : {}),
         },
       });
 

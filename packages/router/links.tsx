@@ -21,6 +21,11 @@ import {
 import getFormatFromContentType from "@linkwarden/lib/getFormatFromContentType";
 import getLinkTypeFromFormat from "@linkwarden/lib/getLinkTypeFromFormat";
 import {
+  getSavedPageTitle,
+  getSavedPageUrl,
+  SAVED_PAGE_HEAD_BYTES,
+} from "@linkwarden/lib/savedPage";
+import {
   anyPreservationPending,
   isPreservationPending,
 } from "@linkwarden/lib/formatStats";
@@ -1074,12 +1079,29 @@ const useUploadFile = () => {
       let format = getFormatFromContentType(file?.type);
       let linkType = getLinkTypeFromFormat(format);
 
+      // An HTML file that says which page it was saved from gets that page's
+      // address, and is preserved from the file like a SingleFile upload.
+      // Without one it's kept as a file of its own, like a PDF.
+      const head =
+        format === ArchivedFormat.monolith
+          ? await file.slice(0, SAVED_PAGE_HEAD_BYTES).text()
+          : "";
+      const url = head ? getSavedPageUrl(head) : null;
+
       const response = await fetch("/api/v1/links", {
-        body: JSON.stringify({
-          ...link,
-          type: linkType,
-          name: link.name ? link.name : file.name,
-        }),
+        body: JSON.stringify(
+          url
+            ? {
+                ...link,
+                url,
+                name: link.name || getSavedPageTitle(head) || undefined,
+              }
+            : {
+                ...link,
+                type: linkType,
+                name: link.name ? link.name : file.name,
+              }
+        ),
         headers: {
           "Content-Type": "application/json",
         },

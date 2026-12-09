@@ -191,7 +191,7 @@ describe("PostLinkSchema link types", () => {
   });
 });
 
-describe("uploaded HTML files (type monolith)", () => {
+describe("uploaded HTML files without an address (type monolith)", () => {
   const uploaded = (data: Record<string, unknown> = {}) =>
     link({ type: "monolith", monolith: "archives/1/1.html", ...data });
 
@@ -202,37 +202,16 @@ describe("uploaded HTML files (type monolith)", () => {
       );
   });
 
-  it("opens the reader view for those who prefer it, once there is one", () => {
-    const withReadable = uploaded({
-      readable: "archives/1/1_readability.json",
-    });
-
-    expect(
-      getFormatBasedOnPreference({ link: withReadable, preference: "READABLE" })
-    ).toBe(ArchivedFormat.readability);
-    for (const preference of preferences.filter((p) => p !== "READABLE"))
-      expect(
-        getFormatBasedOnPreference({ link: withReadable, preference })
-      ).toBe(ArchivedFormat.monolith);
-
-    for (const readable of [null, "unavailable"])
-      expect(
-        getFormatBasedOnPreference({
-          link: uploaded({ readable }),
-          preference: "READABLE",
-        })
-      ).toBe(ArchivedFormat.monolith);
-  });
-
   it("gives nothing when the file is missing, rather than another format", () => {
     for (const monolith of [null, "unavailable"])
-      for (const preference of preferences.filter((p) => p !== "READABLE"))
+      for (const preference of preferences)
         expect(
           getFormatBasedOnPreference({
             link: uploaded({
               monolith,
               pdf: "archives/1/1.pdf",
               image: "archives/1/1.png",
+              readable: "archives/1/1_readability.json",
             }),
             preference,
           })
@@ -243,26 +222,9 @@ describe("uploaded HTML files (type monolith)", () => {
     expect(getOriginalFormat(uploaded())).toBe(ArchivedFormat.monolith);
   });
 
-  it("is pending until the worker has made its reader view", () => {
-    expect(isPreservationPending(uploaded())).toBeTruthy();
-    expect(
-      isPreservationPending(uploaded({ lastPreserved: new Date() }))
-    ).toBeFalsy();
-    expect(anyPreservationPending([uploaded()])).toBeTruthy();
-  });
-
-  it("isn't pending before its file is uploaded, or for files the worker skips", () => {
-    expect(isPreservationPending(uploaded({ monolith: null }))).toBeFalsy();
-    expect(
-      isPreservationPending(uploaded({ monolith: "unavailable" }))
-    ).toBeFalsy();
-    expect(isPreservationPending(uploaded({ id: -3 }))).toBeFalsy();
-    // A webpage attached to some other kind of link without an address
-    expect(
-      isPreservationPending(
-        link({ type: "pdf", monolith: "archives/1/1.html" })
-      )
-    ).toBeFalsy();
+  it("is never waiting on the worker, like an uploaded PDF", () => {
+    expect(isPreservationPending(uploaded())).toBeFalsy();
+    expect(anyPreservationPending([uploaded()])).toBeFalsy();
   });
 
   it("is a type a new link can have", () => {

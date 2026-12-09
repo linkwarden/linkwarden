@@ -26,9 +26,7 @@ export const isPreservationPending = (
     link &&
       typeof link.id === "number" &&
       link.id > 0 &&
-      // The worker also makes the reader view of an uploaded HTML file
-      (link.url ||
-        (link.type === "monolith" && link.monolith?.endsWith(".html"))) &&
+      link.url &&
       !link.lastPreserved
   );
 

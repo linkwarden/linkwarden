@@ -40,21 +40,18 @@ async function processBatch(
 ) {
   await Promise.allSettled(
     links.map(async (link) => {
-      // An uploaded file has no address to show
-      const name = link.url ?? `#${link.id}`;
-
       try {
-        logInfo(`- Link ${name} for user ${link.collection.ownerId}`);
+        logInfo(`- Link ${link.url} for user ${link.collection.ownerId}`);
 
         await archiveHandler(link, browser);
 
         logInfo(
-          `Succeeded processing link ${name} for user ${link.collection.ownerId}.`
+          `Succeeded processing link ${link.url} for user ${link.collection.ownerId}.`
         );
       } catch (error: any) {
         console.error(
           "\x1b[34m%s\x1b[0m",
-          `Error processing link ${name} for user ${link.collection.ownerId}:`,
+          `Error processing link ${link.url} for user ${link.collection.ownerId}:`,
           error
         );
 

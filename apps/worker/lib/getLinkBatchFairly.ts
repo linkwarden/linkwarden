@@ -70,11 +70,7 @@ const linkWhere = (mode: PickLinksOptions["mode"]): Prisma.LinkWhereInput =>
         },
       }
     : {
-        OR: [
-          { url: { not: null } },
-          // An HTML file uploaded as its own Link, for its reader view
-          { type: "monolith", monolith: { endsWith: ".html" } },
-        ],
+        url: { not: null },
         lastPreserved: null,
       };
 
