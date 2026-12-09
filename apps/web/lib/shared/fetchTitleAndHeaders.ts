@@ -29,7 +29,9 @@ export default async function fetchTitleAndHeaders(
       const headers = (response as Response | null)?.headers || null;
 
       // regular expression to find the <title> tag
-      let match = text.match(/<title.*>([^<]*)<\/title>/);
+      // [^>]* keeps the match inside the tag, otherwise a greedy .* runs to the
+      // last <title> on a compressed (single line) page and picks an SVG icon
+      let match = text.match(/<title[^>]*>([^<]*)<\/title>/i);
 
       const title = match?.[1] || "";
 
