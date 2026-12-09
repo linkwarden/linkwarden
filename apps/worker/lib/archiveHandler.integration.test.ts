@@ -14,6 +14,11 @@ import { readFile } from "@linkwarden/filesystem";
 import archiveHandler from "./archiveHandler";
 import handleMonolith from "./preservationScheme/handleMonolith";
 import clearCookieBanners from "./preservationScheme/clearCookieBanners";
+import {
+  getAdBlocker,
+  hideAds,
+  removeAdElements,
+} from "./preservationScheme/hideAds";
 
 // No browser, network or files here: the page is a stand-in that shows the html
 // a test gives it, and what the handlers write to disk goes nowhere
@@ -37,6 +42,12 @@ vi.mock("./preservationScheme/clearCookieBanners", () => ({
     page.clearBanner?.();
     return Boolean(page.clearBanner);
   }),
+}));
+// Hands out a stand-in for the downloaded ad lists
+vi.mock("./preservationScheme/hideAds", () => ({
+  getAdBlocker: vi.fn(async () => ({})),
+  hideAds: vi.fn(),
+  removeAdElements: vi.fn(async () => 0),
 }));
 vi.mock("@linkwarden/lib/ssrf", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@linkwarden/lib/ssrf")>()),
@@ -63,7 +74,11 @@ const ensureTestEnv = async () => {
 
 // A link whose owner keeps only the formats in `archiveAs`
 const createTestLink = async (
-  archiveAs: { readable?: boolean; monolith?: boolean } = {}
+  archiveAs: {
+    readable?: boolean;
+    monolith?: boolean;
+    hideCookieBannersAndAds?: boolean;
+  } = {}
 ) => {
   const suffix = `${Date.now()}_${Math.random().toString(16).slice(2)}`;
   const user = await prisma.user.create({
@@ -75,6 +90,7 @@ const createTestLink = async (
       archiveAsPDF: false,
       archiveAsReadable: archiveAs.readable ?? false,
       archiveAsWaybackMachine: false,
+      hideCookieBannersAndAds: archiveAs.hideCookieBannersAndAds ?? true,
     },
   });
   createdUserIds.push(user.id);
@@ -174,6 +190,9 @@ beforeAll(async () => {
 afterEach(async () => {
   vi.mocked(handleMonolith).mockClear();
   vi.mocked(clearCookieBanners).mockClear();
+  vi.mocked(getAdBlocker).mockClear();
+  vi.mocked(hideAds).mockClear();
+  vi.mocked(removeAdElements).mockClear();
   vi.unstubAllEnvs();
   vi.stubEnv("NODE_ENV", "test");
 
@@ -393,9 +412,102 @@ describe.sequential("archiveHandler integration", () => {
     );
 
     expect(clearCookieBanners).not.toHaveBeenCalled();
+    expect(hideAds).not.toHaveBeenCalled();
+    expect(removeAdElements).not.toHaveBeenCalled();
     const saved = await prisma.link.findUniqueOrThrow({
       where: { id: link.id },
     });
     expect(saved.textContent).toContain(words);
+  });
+
+  it("cleans up the live page when an uploaded copy can't be read", async () => {
+    const link = await createTestLink({ readable: true });
+    vi.mocked(readFile).mockResolvedValueOnce({
+      file: "File not found.",
+      contentType: "text/plain",
+      status: 404,
+    });
+
+    await archiveHandler(
+      { ...link, monolith: `archives/${link.collectionId}/${link.id}.html` },
+      browserShowing(`<html><body><p>Live page</p></body></html>`)
+    );
+
+    expect(clearCookieBanners).toHaveBeenCalledTimes(1);
+    expect(hideAds).toHaveBeenCalledTimes(1);
+    expect(removeAdElements).toHaveBeenCalled();
+  });
+
+  it("doesn't count the wait for the ad lists against the browser's time", async () => {
+    // 0.6 seconds, read when the handler is loaded
+    vi.stubEnv("BROWSER_TIMEOUT", "0.01");
+    vi.resetModules();
+    const freshHandler = (
+      (await import("./archiveHandler.js")) as unknown as {
+        default: typeof archiveHandler;
+      }
+    ).default;
+    const ads = await import("./preservationScheme/hideAds.js");
+    vi.mocked(ads.getAdBlocker).mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      return {} as any;
+    });
+    const link = await createTestLink({ readable: true });
+
+    await freshHandler(
+      link,
+      browserShowing(`<html><body><p>Hello</p></body></html>`)
+    );
+
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain("Hello");
+  });
+
+  it("hides ads as the page loads, and takes them out before each format is saved", async () => {
+    const link = await createTestLink({ readable: true, monolith: true });
+
+    await archiveHandler(
+      link,
+      browserShowing(`<html><body><p>Hello</p></body></html>`)
+    );
+
+    expect(hideAds).toHaveBeenCalledTimes(1);
+    // Once before the preview and reader text, once before the webpage
+    expect(removeAdElements).toHaveBeenCalledTimes(2);
+    expect(
+      vi.mocked(removeAdElements).mock.invocationCallOrder[1]
+    ).toBeLessThan(vi.mocked(handleMonolith).mock.invocationCallOrder[0]);
+  });
+
+  it("leaves cookie banners and ads in when the owner turned hiding them off", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ");
+    const banner = `<div id="banner">We use cookies <button>Accept</button></div>`;
+    const article = `<article><h1>News</h1><p>${words}</p></article>`;
+    const link = await createTestLink({
+      readable: true,
+      monolith: true,
+      hideCookieBannersAndAds: false,
+    });
+
+    await archiveHandler(
+      link,
+      browserShowing(`<html><body>${banner}${article}</body></html>`, {
+        cleared: `<html><body>${article}</body></html>`,
+      })
+    );
+
+    expect(clearCookieBanners).not.toHaveBeenCalled();
+    expect(getAdBlocker).not.toHaveBeenCalled();
+    expect(hideAds).not.toHaveBeenCalled();
+    expect(removeAdElements).not.toHaveBeenCalled();
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    expect(saved.textContent).toContain(words);
+    expect(vi.mocked(handleMonolith).mock.calls[0][1]).toContain(
+      "We use cookies"
+    );
   });
 });

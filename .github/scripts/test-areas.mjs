@@ -59,6 +59,7 @@ const suites = {
         "tests/public/upload-file.spec.ts",
       ],
       "Search and no-email": [
+        "tests/public/archive-settings.spec.ts",
         "tests/public/link-card-placeholders.spec.ts",
         "tests/public/no-email.spec.ts",
         "tests/public/public-collection-links.spec.ts",

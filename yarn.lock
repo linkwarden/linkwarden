@@ -3559,6 +3559,59 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ghostery/adblocker-content@npm:^2.20.3":
+  version: 2.20.3
+  resolution: "@ghostery/adblocker-content@npm:2.20.3"
+  dependencies:
+    "@ghostery/adblocker-extended-selectors": "npm:^2.20.3"
+  checksum: 10c0/613e9f1cc69127409c9365bbc795cac7e4f7dbe3e081ec651116cc48744c18773fe5730fb3fdee8efd80c9c5a5fd3b7f76dd6128d56e93fc39963ea2e59f4c0e
+  languageName: node
+  linkType: hard
+
+"@ghostery/adblocker-extended-selectors@npm:^2.20.3":
+  version: 2.20.3
+  resolution: "@ghostery/adblocker-extended-selectors@npm:2.20.3"
+  checksum: 10c0/24d9fccc8ff63a53c2e1fdcacaaff72ce5db870258c0f663f9f8f39621d633f70f0870fe82c1c3ce6c87e825d1de6671027c1c99365796350373a9c2ab6fa128
+  languageName: node
+  linkType: hard
+
+"@ghostery/adblocker-playwright@npm:2.20.3":
+  version: 2.20.3
+  resolution: "@ghostery/adblocker-playwright@npm:2.20.3"
+  dependencies:
+    "@ghostery/adblocker": "npm:^2.20.3"
+    "@ghostery/adblocker-content": "npm:^2.20.3"
+    tldts-experimental: "npm:^7.4.10"
+  peerDependencies:
+    playwright: ^1.x
+  checksum: 10c0/1e77bb190ca92a208d22a522c2efba42b2209b3642fce2250c19eb65128391d0994ce2067f1161eca9e584df587ed3d1227c9bbe1df3244d5797cd65dbcc15ee
+  languageName: node
+  linkType: hard
+
+"@ghostery/adblocker@npm:^2.20.3":
+  version: 2.20.3
+  resolution: "@ghostery/adblocker@npm:2.20.3"
+  dependencies:
+    "@ghostery/adblocker-content": "npm:^2.20.3"
+    "@ghostery/adblocker-extended-selectors": "npm:^2.20.3"
+    "@ghostery/url-parser": "npm:^1.3.1"
+    "@remusao/guess-url-type": "npm:^2.1.0"
+    "@remusao/small": "npm:^2.1.0"
+    "@remusao/smaz": "npm:^2.2.0"
+    tldts-experimental: "npm:^7.4.10"
+  checksum: 10c0/88cac9d58e9e927876ef8f83e8199db62a8892633f6acd8d7e12963a9a1a9d78b384ae87fb70297bf3d8295e32cfcb5e620afb3ea47e1f8b5ba84566ac22bc23
+  languageName: node
+  linkType: hard
+
+"@ghostery/url-parser@npm:^1.3.1":
+  version: 1.3.1
+  resolution: "@ghostery/url-parser@npm:1.3.1"
+  dependencies:
+    tldts-experimental: "npm:^7.0.8"
+  checksum: 10c0/d619560085a95f43f7d72c01ce785b4ac991f27b7b0c4a5dc118a42313d9fdbe06ddb8be408f1087a4ab9c855dac3de116ddc2dbd34c78aacc439dd233a590e2
+  languageName: node
+  linkType: hard
+
 "@headlessui/react@npm:^1.7.15":
   version: 1.7.15
   resolution: "@headlessui/react@npm:1.7.15"
@@ -5123,6 +5176,7 @@ __metadata:
     "@ai-sdk/openai-compatible": "npm:1.0.29"
     "@ai-sdk/perplexity": "npm:2.0.22"
     "@duckduckgo/autoconsent": "npm:18.7.0"
+    "@ghostery/adblocker-playwright": "npm:2.20.3"
     "@linkwarden/filesystem": "npm:*"
     "@linkwarden/lib": "npm:*"
     "@linkwarden/prisma": "npm:*"
@@ -7548,6 +7602,53 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 10c0/eee86f802cda4e95dc414ff27f7283a505e19d58d2f00d1a577c0d6b33b3d25439d239ea3c24033dd5820cebf970162f458c710695991bfe5794b9f8f1129159
+  languageName: node
+  linkType: hard
+
+"@remusao/guess-url-type@npm:^2.1.0":
+  version: 2.1.0
+  resolution: "@remusao/guess-url-type@npm:2.1.0"
+  checksum: 10c0/b33d27cb14a1354a3af5d6ac59ada8069a0e093d9617a3d3aa905619783073325245d50f2f0678803779b7501c499fe3a1118cbb23a77f7e9fe1e139c3ab6218
+  languageName: node
+  linkType: hard
+
+"@remusao/small@npm:^2.1.0":
+  version: 2.1.0
+  resolution: "@remusao/small@npm:2.1.0"
+  checksum: 10c0/79e915c59f052dce7735e38d0fcd49657f40947813b0eb1984a9ca632c88fce84c2fd62e61632354a61d1898f895f5a476b7d41d39e8f773a5c11e96ec7e6098
+  languageName: node
+  linkType: hard
+
+"@remusao/smaz-compress@npm:^2.2.0":
+  version: 2.2.0
+  resolution: "@remusao/smaz-compress@npm:2.2.0"
+  dependencies:
+    "@remusao/trie": "npm:^2.1.0"
+  checksum: 10c0/116dbc7d345cc5c3be3a238301d4352c5103050e6b49dab33cfe1125af1f095cfe16f2d4363fe37c94f7cec3e36be1ce3c64e303074dc5439ab98cf585faaa11
+  languageName: node
+  linkType: hard
+
+"@remusao/smaz-decompress@npm:^2.2.0":
+  version: 2.2.0
+  resolution: "@remusao/smaz-decompress@npm:2.2.0"
+  checksum: 10c0/b835f1f8f272fdb9ec6229adf98d50725df35fe9d7d4b155146b0139c93cf35d772cf01f4a5b27dad291971fae93831cb10fd72e2f95f0a1d6e78eae677d1569
+  languageName: node
+  linkType: hard
+
+"@remusao/smaz@npm:^2.2.0":
+  version: 2.2.0
+  resolution: "@remusao/smaz@npm:2.2.0"
+  dependencies:
+    "@remusao/smaz-compress": "npm:^2.2.0"
+    "@remusao/smaz-decompress": "npm:^2.2.0"
+  checksum: 10c0/d2e6424662de6128786020055789e1ee0c2eb352f2967f9bb0902f168b60c1eef40f5c76443c14ded1eff0987f14c849a6188d6d2a8e858a7e3b2004bb39fd87
+  languageName: node
+  linkType: hard
+
+"@remusao/trie@npm:^2.1.0":
+  version: 2.1.0
+  resolution: "@remusao/trie@npm:2.1.0"
+  checksum: 10c0/d5dbbe5eba140713c960037e20f7f76a0409aad76537513129c8a23ae34f20382f259f261f30419ce2993eb78207518cb4f136e80f20c1d62861c318c06f8296
   languageName: node
   linkType: hard
 
@@ -22083,6 +22184,22 @@ __metadata:
   version: 3.1.1
   resolution: "tinyrainbow@npm:3.1.1"
   checksum: 10c0/f9d2743832c6191f753408f36224fe817620b8abcef572b2e570204c673a901d753ff84ca8e7b88f9c79e934295b3ffc6fcbc56a06f126e24e1ec6186dcad40d
+  languageName: node
+  linkType: hard
+
+"tldts-core@npm:^7.6.4":
+  version: 7.6.4
+  resolution: "tldts-core@npm:7.6.4"
+  checksum: 10c0/c27dc314dfa0d47487806a96a5f17c7e31ad35536edd45c4602d36061aae1dcc96058224e9c33d6c8241135073f41405b6a16c026f98136ec48c1bbd4a538ecf
+  languageName: node
+  linkType: hard
+
+"tldts-experimental@npm:^7.0.8, tldts-experimental@npm:^7.4.10":
+  version: 7.6.4
+  resolution: "tldts-experimental@npm:7.6.4"
+  dependencies:
+    tldts-core: "npm:^7.6.4"
+  checksum: 10c0/799b818bc789283e498ae022e22a106e0c3cb2edd1a338d3f60ccb068f6c97f2d18607cab6e730d890f1deb15e4828ef1ad9a009f5469ff244dfb3312fa019a4
   languageName: node
   linkType: hard
 

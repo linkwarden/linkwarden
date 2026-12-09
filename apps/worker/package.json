@@ -14,6 +14,7 @@
     "@ai-sdk/openai-compatible": "1.0.29",
     "@ai-sdk/perplexity": "2.0.22",
     "@duckduckgo/autoconsent": "18.7.0",
+    "@ghostery/adblocker-playwright": "2.20.3",
     "@linkwarden/filesystem": "*",
     "@linkwarden/lib": "*",
     "@linkwarden/prisma": "*",

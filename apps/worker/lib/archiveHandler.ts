@@ -12,6 +12,11 @@ import handleScreenshotAndPdf, {
 } from "./preservationScheme/handleScreenshotAndPdf";
 import keepDisplayedImages from "./preservationScheme/keepDisplayedImages";
 import clearCookieBanners from "./preservationScheme/clearCookieBanners";
+import {
+  getAdBlocker,
+  hideAds,
+  removeAdElements,
+} from "./preservationScheme/hideAds";
 import imageHandler from "./preservationScheme/imageHandler";
 import pdfHandler from "./preservationScheme/pdfHandler";
 import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
@@ -68,6 +73,12 @@ export default async function archiveHandler(
     return;
   }
 
+  // Cookie banners are cleared and ads hidden if the owner wants that, except
+  // on a page the user uploaded (see below). The ad lists are downloaded the
+  // first time they're needed, which doesn't count against the browser's time.
+  const hideCookieBannersAndAds = user?.hideCookieBannersAndAds ?? true;
+  const adBlocker = hideCookieBannersAndAds ? await getAdBlocker() : null;
+
   const abortController = new AbortController();
   let timeoutId: NodeJS.Timeout | undefined;
 
@@ -86,6 +97,10 @@ export default async function archiveHandler(
   const context = await browser.newContext(contextOptions);
   await protectPageRequests(context);
   const page = await context.newPage();
+  // Ads are hidden as frames load, so from before the page opens, unless an
+  // uploaded copy may be shown instead
+  const mayShowUpload = Boolean(link.monolith?.endsWith(".html"));
+  if (adBlocker && !mayShowUpload) hideAds(page, adBlocker);
 
   createFolder({ filePath: `archives/preview/${link.collectionId}` });
   createFolder({ filePath: `archives/${link.collectionId}` });
@@ -159,10 +174,20 @@ export default async function archiveHandler(
             }
           }
 
+          const cleanUp = hideCookieBannersAndAds && !showingUpload;
+
+          // The uploaded copy couldn't be read, so the live page is used
+          if (cleanUp && adBlocker && mayShowUpload) hideAds(page, adBlocker);
+
+          // Before each capture, since pages keep adding ads as they load and
+          // scroll
+          const removeAds = async () => {
+            if (cleanUp && adBlocker) await removeAdElements(page, adBlocker);
+          };
+
           await waitForPageToSettle(page);
 
-          // An uploaded page is left as the user saved it
-          if (!showingUpload && (await clearCookieBanners(page))) {
+          if (cleanUp && (await clearCookieBanners(page))) {
             await waitForPageToSettle(page);
           }
 
@@ -180,6 +205,7 @@ export default async function archiveHandler(
             },
           });
 
+          await removeAds();
           const content = await page.content();
 
           // Preview
@@ -202,6 +228,7 @@ export default async function archiveHandler(
 
           // Screenshot/PDF
           if (archiveScreenshotOrPdf) {
+            await removeAds();
             await handleScreenshotAndPdf(link, page, archivalSettings);
           }
 
@@ -210,6 +237,8 @@ export default async function archiveHandler(
             await page.evaluate(keepDisplayedImages).catch((err) => {
               console.error(err);
             });
+
+            await removeAds();
 
             await page
               .content()

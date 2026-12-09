@@ -65,6 +65,7 @@ model User {
   archiveAsPDF            Boolean               @default(true)
   archiveAsReadable       Boolean               @default(true)
   archiveAsWaybackMachine Boolean               @default(false)
+  hideCookieBannersAndAds Boolean               @default(true)
   referredBy              String?
   dashboardSections       DashboardSection[]
   lastPickedAt            DateTime?

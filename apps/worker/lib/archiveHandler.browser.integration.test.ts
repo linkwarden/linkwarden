@@ -6,6 +6,7 @@ import { AddressInfo } from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 import { Browser, chromium } from "playwright";
+import { PlaywrightBlocker } from "@ghostery/adblocker-playwright";
 import { prisma } from "@linkwarden/prisma";
 import archiveHandler from "./archiveHandler";
 import { launchBrowser } from "./browser";
@@ -112,6 +113,12 @@ let internalConnections = 0;
 const createdUserIds: number[] = [];
 const createdCollectionIds: number[] = [];
 
+// A small list in place of the ad lists the worker downloads
+const adBlocker = PlaywrightBlocker.parse(
+  ["||ads.test^", "##.ad-slot"].join("\n"),
+  { loadNetworkFilters: true, loadCosmeticFilters: true }
+);
+
 const storageRoot = () =>
   path.join(process.cwd(), "../..", process.env.STORAGE_FOLDER || "data");
 
@@ -129,6 +136,7 @@ beforeAll(async () => {
   vi.stubEnv("PLAYWRIGHT_WS_URL", undefined);
   vi.stubEnv("DISABLE_BROWSER", undefined);
   vi.stubEnv("DISABLE_PRESERVATION", undefined);
+  vi.spyOn(PlaywrightBlocker, "fromLists").mockResolvedValue(adBlocker);
 
   server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
@@ -174,6 +182,12 @@ beforeAll(async () => {
       return;
     }
 
+    if (url.pathname === "/ad-frame") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<p>An ad in a frame</p>");
+      return;
+    }
+
     const page = pages[url.pathname];
     if (!page) {
       res.writeHead(404).end();
@@ -212,6 +226,7 @@ afterAll(async () => {
     }
   }
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 type Formats = {
@@ -219,6 +234,7 @@ type Formats = {
   pdf?: boolean;
   monolith?: boolean;
   readable?: boolean;
+  hideCookieBannersAndAds?: boolean;
 };
 
 const createLink = async (pagePath: string, formats: Formats) => {
@@ -232,6 +248,7 @@ const createLink = async (pagePath: string, formats: Formats) => {
       archiveAsPDF: formats.pdf ?? false,
       archiveAsReadable: formats.readable ?? false,
       archiveAsWaybackMachine: false,
+      hideCookieBannersAndAds: formats.hideCookieBannersAndAds ?? true,
     },
   });
   createdUserIds.push(user.id);
@@ -563,5 +580,142 @@ describe.sequential("archiveHandler with a real browser", () => {
       monolith: true,
     });
     expect(ms).toBeLessThan(45_000);
+  }, 120_000);
+});
+
+describe.sequential("archiveHandler and ads", () => {
+  const adsOrigin = () => origin.replace("site.test", "ads.test");
+
+  const pageWithAds = () => `<html><head><title>Ads</title></head><body>
+    <article><h1>A story with ads</h1><p>${"Some words. ".repeat(80)}</p>
+    <img id="photo" alt="photo" src="/img/photo.png?w=400">
+    <div class="ad-slot" id="slot">Sponsored: buy our product</div>
+    <img id="offer" alt="offer" src="${adsOrigin()}/img/offer.png?w=300">
+    <iframe id="frame" src="${adsOrigin()}/ad-frame"></iframe>
+    <p>${"More words. ".repeat(80)}</p></article></body></html>`;
+
+  const adHits = () =>
+    hits.filter((hit) => String(hit.headers.host).startsWith("ads.test"));
+
+  const readable = async (saved: { readable: string | null }) =>
+    JSON.parse(
+      await fs.readFile(path.join(storageRoot(), saved.readable!), "utf8")
+    ) as { content: string };
+
+  // Opens an archived webpage with no network at all
+  const openOffline = async (html: string) => {
+    const viewer = await chromium.launch();
+    const context = await viewer.newContext({ offline: true });
+    await context.route("**/*", (route) => route.abort());
+    const page = await context.newPage();
+    await page.setContent(html, { waitUntil: "load" });
+    return { page, close: () => viewer.close() };
+  };
+
+  it("archives a page in every format without its ads, letting the browser load them as usual", async (ctx) => {
+    if (!browser || !hasMonolith) return ctx.skip();
+    pages["/ads"] = pageWithAds;
+
+    const { saved, error, monolithHtml } = await archive("/ads", {
+      screenshot: true,
+      pdf: true,
+      monolith: true,
+      readable: true,
+    });
+
+    expect(error).toBeNull();
+    expect(formatsSaved(saved)).toEqual({
+      readable: true,
+      image: true,
+      pdf: true,
+      monolith: true,
+    });
+
+    // Nothing was blocked: the browser asked for both ads
+    const fromBrowser = adHits().filter((hit) => /Chrome/.test(hit.ua));
+    expect(fromBrowser.map((hit) => hit.path)).toEqual(
+      expect.arrayContaining(["/img/offer.png?w=300", "/ad-frame"])
+    );
+    // but monolith didn't, and the copy doesn't name them
+    expect(adHits().filter((hit) => !/Chrome/.test(hit.ua))).toEqual([]);
+    expect(monolithHtml).not.toContain("ads.test");
+    expect((await readable(saved)).content).not.toContain("ads.test");
+
+    // The ad the list hides stays hidden in the copy, with no network
+    const { page, close } = await openOffline(monolithHtml!);
+    try {
+      expect(await page.locator("#slot").isVisible()).toBe(false);
+      expect(await page.locator("h1").isVisible()).toBe(true);
+      expect(await page.locator("#photo").isVisible()).toBe(true);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it("saves the page with its cookie banner and ads when the owner turned hiding them off", async (ctx) => {
+    if (!browser || !hasMonolith) return ctx.skip();
+    pages["/kept-as-is"] = () =>
+      pageWithAds().replace(
+        "</body>",
+        `${banner("document.getElementById('notice').remove()")}</body>`
+      );
+
+    const { saved, error, monolithHtml } = await archive("/kept-as-is", {
+      screenshot: true,
+      monolith: true,
+      readable: true,
+      hideCookieBannersAndAds: false,
+    });
+
+    expect(error).toBeNull();
+    expect(formatsSaved(saved)).toMatchObject({
+      readable: true,
+      image: true,
+      monolith: true,
+    });
+    expect(monolithHtml).toContain("We use cookies");
+    // monolith downloaded the ad image like the rest of the page
+    expect(
+      adHits()
+        .filter((hit) => !/Chrome/.test(hit.ua))
+        .map((hit) => hit.path)
+    ).toContain("/img/offer.png?w=300");
+    expect((await readable(saved)).content).toContain(
+      `${adsOrigin()}/img/offer.png`
+    );
+
+    const { page, close } = await openOffline(monolithHtml!);
+    try {
+      expect(await page.locator("#slot").isVisible()).toBe(true);
+      expect(await page.locator("#notice").isVisible()).toBe(true);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it("leaves the ads in a page saved with SingleFile", async (ctx) => {
+    if (!browser) return ctx.skip();
+    pages["/uploaded"] = () => "<html><body><h1>Live page</h1></body></html>";
+
+    const link = await createLink("/uploaded", { readable: true });
+    const upload = `archives/${link.collectionId}/${link.id}.html`;
+    await fs.mkdir(path.join(storageRoot(), `archives/${link.collectionId}`), {
+      recursive: true,
+    });
+    await fs.writeFile(path.join(storageRoot(), upload), pageWithAds());
+    await prisma.link.update({
+      where: { id: link.id },
+      data: { monolith: upload },
+    });
+
+    hits = [];
+    await archiveHandler({ ...link, monolith: upload }, browser!);
+    const saved = await prisma.link.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+
+    expect((await readable(saved)).content).toContain(
+      `${adsOrigin()}/img/offer.png`
+    );
   }, 120_000);
 });

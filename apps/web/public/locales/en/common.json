@@ -178,6 +178,8 @@
   "screenshot": "Screenshot",
   "pdf": "PDF",
   "archive_org_snapshot": "Archive.org Snapshot",
+  "hide_cookies_and_ads": "Hide cookies and ads",
+  "hide_cookies_and_ads_desc": "Clears cookie banners and hides ads before a page is preserved. Turn it off to keep pages as the site shows them.",
   "link_settings": "Link Settings",
   "prevent_duplicate_links": "Prevent duplicate links",
   "clicking_on_links_should": "Clicking on Links should:",

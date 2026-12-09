@@ -253,6 +253,7 @@ export default async function updateUserById(
       archiveAsPDF: data.archiveAsPDF,
       archiveAsReadable: data.archiveAsReadable,
       archiveAsWaybackMachine: data.archiveAsWaybackMachine,
+      hideCookieBannersAndAds: data.hideCookieBannersAndAds,
       linksRouteTo: data.linksRouteTo,
       preventDuplicateLinks: data.preventDuplicateLinks,
       referredBy:
