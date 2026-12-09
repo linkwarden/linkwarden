@@ -86,7 +86,13 @@ function LinkList({
           className="flex items-center cursor-pointer w-full min-h-12"
           onClick={() =>
             !editMode &&
-            openLink(link, user, () => setLinkModal(true), setScriptWarningUrl)
+            openLink(
+              link,
+              user,
+              () => setLinkModal(true),
+              setScriptWarningUrl,
+              isPublicRoute
+            )
           }
           {...attributes}
           {...listeners}

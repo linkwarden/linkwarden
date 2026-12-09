@@ -160,7 +160,13 @@ export function Card({ link, editMode, dashboardType }: Props) {
           className="rounded-xl cursor-pointer h-full w-full flex flex-col justify-between"
           onClick={() =>
             !editMode &&
-            openLink(link, user, () => setLinkModal(true), setScriptWarningUrl)
+            openLink(
+              link,
+              user,
+              () => setLinkModal(true),
+              setScriptWarningUrl,
+              isPublicRoute
+            )
           }
           {...listeners}
           {...attributes}
