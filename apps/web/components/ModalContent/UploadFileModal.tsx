@@ -73,11 +73,13 @@ export default function UploadFileModal({ onClose }: Props) {
     }
   }, [router, collections]);
 
-  const submit = async () => {
+  const submit = () => {
     if (!submitLoader && file) {
       setSubmitLoader(true);
       const load = toast.loading(t("creating"));
-      await uploadFile.mutateAsync(
+      // A refused file is shown in a toast and keeps the modal open, so
+      // mutate is used to not leave its error unhandled
+      uploadFile.mutate(
         { link, file },
         {
           onSettled: (data, error) => {
