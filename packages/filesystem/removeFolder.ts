@@ -9,9 +9,13 @@ import {
 
 async function emptyS3Directory(bucket: string, dir: string) {
   if (s3Client) {
+    // S3 prefixes are plain string prefixes, so "archives/13" would also match
+    // "archives/130/...". Keep the slash so only this folder is emptied.
+    const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+
     const listParams = {
       Bucket: bucket,
-      Prefix: dir,
+      Prefix: prefix,
     };
 
     const deleteParams: DeleteObjectsCommandInput = {
@@ -23,13 +27,11 @@ async function emptyS3Directory(bucket: string, dir: string) {
       new ListObjectsCommand(listParams)
     );
 
-    if (listedObjects.Contents?.length === 0) return;
+    if (!listedObjects.Contents?.length) return;
 
-    listedObjects.Contents?.forEach(({ Key }) => {
+    listedObjects.Contents.forEach(({ Key }) => {
       deleteParams.Delete?.Objects?.push({ Key });
     });
-
-    console.log(listedObjects);
 
     await s3Client.send(new DeleteObjectsCommand(deleteParams));
 
