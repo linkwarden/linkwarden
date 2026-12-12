@@ -49,6 +49,7 @@ const suites = {
         "tests/public/login.spec.ts",
         "tests/public/password-change-notice.spec.ts",
         "tests/public/password-retries.spec.ts",
+        "tests/public/preference-saves.spec.ts",
       ],
       Permissions: [
         "tests/public/archive-upload-permissions.spec.ts",
