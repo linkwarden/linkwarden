@@ -116,6 +116,7 @@ describe("context menu", () => {
       "video",
       "audio",
       "save-all-tabs",
+      "open-instance",
     ]);
   });
 
@@ -131,7 +132,42 @@ describe("context menu", () => {
       "selection",
       "link",
       "save-all-tabs",
+      "open-instance",
     ]);
+  });
+
+  it("puts the instance in the toolbar button's menu", async () => {
+    await loadBackground();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: "install" });
+
+    expect(
+      contextMenus.create.mock.calls
+        .map(([item]) => item)
+        .filter((item) => item.contexts?.includes("action"))
+    ).toEqual([
+      { id: "open-instance", title: "Open Linkwarden", contexts: ["action"] },
+    ]);
+  });
+
+  it("opens the signed-in instance from the toolbar button's menu", async () => {
+    await loadBackground();
+    await contextMenus.onClicked.trigger(clicked("open-instance"), articleTab);
+
+    const tabs = await fakeBrowser.tabs.query({});
+    expect(tabs.map((tab) => tab.url)).toContain("https://links.example.com");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("opens the options to sign in when not configured", async () => {
+    const openOptionsPage = vi
+      .spyOn(fakeBrowser.runtime, "openOptionsPage")
+      .mockResolvedValue();
+    await loadBackground({ configured: false });
+    const before = await fakeBrowser.tabs.query({});
+    await contextMenus.onClicked.trigger(clicked("open-instance"), articleTab);
+
+    expect(openOptionsPage).toHaveBeenCalledOnce();
+    expect(await fakeBrowser.tabs.query({})).toEqual(before);
   });
 
   it("saves the page to Unorganized and caches the new link", async () => {
