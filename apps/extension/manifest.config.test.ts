@@ -69,6 +69,15 @@ describe("buildManifest", () => {
     }
   });
 
+  it("opens the options form in a tab on every build", () => {
+    for (const target of ["default", "safari"] as const) {
+      expect(buildManifest(target).options_ui).toMatchObject({
+        page: "src/pages/Options/options.html",
+        open_in_tab: true,
+      });
+    }
+  });
+
   it("requires a Firefox that understands data_collection_permissions", () => {
     // Firefox 140 added the key; 127 and older reject the manifest outright.
     expect(
