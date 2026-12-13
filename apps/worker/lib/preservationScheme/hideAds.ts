@@ -26,22 +26,28 @@ let loading: Promise<void> | undefined;
 
 // The lists are read whatever the server returns, so an error page has to
 // count as a failed download
-async function fetchList(url: string) {
-  const response = await fetch(url);
+async function fetchList(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${response.status} from ${url}`);
   return response;
 }
 
 function loadLists() {
   if (!loading) {
+    // Stops the downloads still going once the lists can't all be had
+    const downloads = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     loading = Promise.race([
-      PlaywrightBlocker.fromLists(fetchList, adsLists, {
-        // Network rules aren't used to block anything, only to tell which
-        // elements load ads
-        loadNetworkFilters: true,
-        loadCosmeticFilters: true,
-      }),
+      PlaywrightBlocker.fromLists(
+        (url: string) => fetchList(url, downloads.signal),
+        adsLists,
+        {
+          // Network rules aren't used to block anything, only to tell which
+          // elements load ads
+          loadNetworkFilters: true,
+          loadCosmeticFilters: true,
+        }
+      ),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("timed out")),
@@ -54,6 +60,7 @@ function loadLists() {
         loadedAt = Date.now();
       })
       .catch((err) => {
+        downloads.abort();
         failedAt = Date.now();
         console.error(
           "Couldn't download the ad filter lists:",
@@ -87,28 +94,44 @@ export async function getAdBlocker(): Promise<PlaywrightBlocker | null> {
 
 type Frame = Parameters<PlaywrightBlocker["onFrameNavigated"]>[0];
 
+// An ad company's own site is on the lists itself. It's left as it is, so it
+// keeps its own styles, images and scripts.
+function isListedSite(blocker: PlaywrightBlocker, url: string) {
+  try {
+    return blocker.match(
+      Request.fromRawDetails({ url, sourceUrl: url, type: "main_frame" })
+    ).match;
+  } catch {
+    return false;
+  }
+}
+
 // Hides the elements the lists name, in the page and its frames as they load.
 // Returns a function that stops it.
 export function hideAds(page: Page, blocker: PlaywrightBlocker) {
   const framesSeen = new WeakSet<Frame>();
   let frames = 0;
 
-  const onFrame = (frame: Frame) => {
-    // A frame is looked at once, since frames can navigate over and over
-    // (rotating ads, or a page doing it on purpose)
-    if (frame !== page.mainFrame()) {
-      if (framesSeen.has(frame) || frames >= MAX_FRAMES) return;
-      framesSeen.add(frame);
-      frames++;
-    }
-
+  const lookAt = (frame: Frame) => {
+    if (isListedSite(blocker, page.url())) return;
     blocker.onFrameNavigated(frame).catch(() => {});
   };
 
-  // A page is looked at when it starts to show, before it has any content,
-  // and again once it has loaded. Pages can move on to others (bot checks,
-  // consent tools), so that's every page it shows.
-  const onLoad = () => onFrame(page.mainFrame());
+  // A frame is looked at once, since frames can navigate over and over
+  // (rotating ads, or a page doing it on purpose)
+  const onFrame = (frame: Frame) => {
+    if (frame === page.mainFrame()) return;
+    if (framesSeen.has(frame) || frames >= MAX_FRAMES) return;
+    framesSeen.add(frame);
+    frames++;
+    lookAt(frame);
+  };
+
+  // The page itself is looked at once each page it shows has loaded. Pages can
+  // move on to others (bot checks, consent tools), but an address that changes
+  // without a new page (history changes, links within the page) needs no
+  // second look.
+  const onLoad = () => lookAt(page.mainFrame());
 
   page.on("framenavigated", onFrame);
   page.on("domcontentloaded", onLoad);
@@ -141,6 +164,14 @@ const LINK_RELS = [
   "icon",
 ];
 
+// What a preloaded resource is, from its "as", in the lists' terms
+const PRELOAD_TYPES: Record<string, string> = {
+  image: "image",
+  script: "script",
+  style: "stylesheet",
+  font: "font",
+};
+
 const MAX_ELEMENTS = 5_000;
 
 // Takes out the elements whose resource the lists would block: ad frames and
@@ -149,15 +180,18 @@ const MAX_ELEMENTS = 5_000;
 // many were removed.
 export async function removeAdElements(page: Page, blocker: PlaywrightBlocker) {
   const sourceUrl = page.url();
+  if (isListedSite(blocker, sourceUrl)) return 0;
 
   const found = await page
     .evaluate(
-      ({ selector, rels, max }) => {
+      ({ selector, rels, preloadTypes, max }) => {
         const resources: { url: string; type: string }[] = [];
         const seen = new Set<string>();
 
         for (const el of Array.from(document.querySelectorAll(selector))) {
           if (resources.length >= max) break;
+          // Such as a <link> inside an SVG
+          if (!(el instanceof HTMLElement)) continue;
 
           let url = "";
           let type = "other";
@@ -178,7 +212,9 @@ export async function removeAdElements(page: Page, blocker: PlaywrightBlocker) {
             const rel = link.rel.toLowerCase().split(/\s+/);
             if (!rel.some((r) => rels.includes(r))) continue;
             url = link.href;
-            type = rel.includes("stylesheet") ? "stylesheet" : "other";
+            if (rel.includes("stylesheet")) type = "stylesheet";
+            else if (rel.includes("modulepreload")) type = "script";
+            else type = preloadTypes[link.as] ?? "other";
           } else if (tag === "object") {
             url = (el as HTMLObjectElement).data;
             type = "object";
@@ -194,7 +230,12 @@ export async function removeAdElements(page: Page, blocker: PlaywrightBlocker) {
 
         return resources;
       },
-      { selector: RESOURCE_SELECTOR, rels: LINK_RELS, max: MAX_ELEMENTS }
+      {
+        selector: RESOURCE_SELECTOR,
+        rels: LINK_RELS,
+        preloadTypes: PRELOAD_TYPES,
+        max: MAX_ELEMENTS,
+      }
     )
     .catch(() => [] as { url: string; type: string }[]);
 
@@ -219,6 +260,7 @@ export async function removeAdElements(page: Page, blocker: PlaywrightBlocker) {
         let removed = 0;
 
         for (const el of Array.from(document.querySelectorAll(selector))) {
+          if (!(el instanceof HTMLElement)) continue;
           const url =
             (el as HTMLImageElement).currentSrc ||
             (el as HTMLScriptElement).src ||

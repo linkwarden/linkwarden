@@ -14,8 +14,9 @@ const ARCHIVED_URL = "https://archived.example/";
 const blocker = PlaywrightBlocker.parse(
   [
     "||ads.example^",
-    // The archived site itself is on the list too
-    "||archived.example^",
+    // An ad company's own site
+    "||listed.example^",
+    "||imgads.example^$image",
     "##.ad-slot",
   ].join("\n"),
   { loadNetworkFilters: true, loadCosmeticFilters: true }
@@ -37,14 +38,14 @@ describe("hideAds", () => {
   });
 
   // The archived page and its frames, served without the network
-  const open = async (html: string) => {
+  const open = async (html: string, url = ARCHIVED_URL) => {
     const context = await browser!.newContext(getDefaultContextOptions());
     const served: string[] = [];
-    await context.route(/^https:\/\/(archived|ads)\.example\//, (route) => {
+    await context.route(/^https:\/\/[a-z]+\.example\//, (route) => {
       served.push(route.request().url());
       return route.fulfill({
         contentType: "text/html",
-        body: route.request().url() === ARCHIVED_URL ? html : "<p>ad</p>",
+        body: route.request().url() === url ? html : "<p>ad</p>",
       });
     });
 
@@ -53,7 +54,7 @@ describe("hideAds", () => {
     page.on("requestfailed", (request) => failed.push(request.url()));
 
     hideAds(page, blocker);
-    const response = await page.goto(ARCHIVED_URL);
+    const response = await page.goto(url);
     await page.waitForLoadState("load");
     await page.waitForTimeout(1000);
 
@@ -177,6 +178,43 @@ describe("hideAds", () => {
     }
   });
 
+  // History changes and links to a part of the page (single-page apps, docs
+  // sites updating the address as they're scrolled) aren't new pages
+  it("looks at a page once however often its address changes", async (ctx) => {
+    if (!browser) return ctx.skip();
+    const passes: string[] = [];
+    const onFrameNavigated = blocker.onFrameNavigated;
+    blocker.onFrameNavigated = async (frame: Frame) => {
+      if (!frame.parentFrame()) passes.push(frame.url());
+      return onFrameNavigated(frame);
+    };
+
+    try {
+      const { context, page } = await open(`
+        <p>story</p>
+        <script>
+          let n = 0;
+          const timer = setInterval(() => {
+            n++;
+            if (n % 3 === 0) history.pushState({}, "", "/section-" + n);
+            else if (n % 3 === 1) history.replaceState({}, "", "/?part=" + n);
+            else location.hash = "part-" + n;
+            if (n === 20) clearInterval(timer);
+          }, 50);
+        </script>
+      `);
+      await page.waitForTimeout(500);
+
+      expect(passes).toEqual([ARCHIVED_URL]);
+      expect(
+        await page.evaluate(() => document.querySelectorAll("style").length)
+      ).toBeLessThanOrEqual(2);
+      await context.close();
+    } finally {
+      blocker.onFrameNavigated = onFrameNavigated;
+    }
+  });
+
   it("takes the elements that load ads out of the page", async (ctx) => {
     if (!browser) return ctx.skip();
 
@@ -198,6 +236,57 @@ describe("hideAds", () => {
     expect(left).not.toEqual(
       expect.arrayContaining(["ad-img", "ad-script", "ad-style"])
     );
+    await context.close();
+  });
+
+  it("leaves an ad company's own site with its own styles and images", async (ctx) => {
+    if (!browser) return ctx.skip();
+
+    const { context, page } = await open(
+      `
+      <link id="style" rel="stylesheet" href="https://listed.example/site.css">
+      <img id="logo" src="https://listed.example/logo.png">
+      <script id="script" src="https://listed.example/app.js"></script>
+    `,
+      "https://listed.example/"
+    );
+
+    expect(await removeAdElements(page, blocker)).toBe(0);
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll("[id]")).map((el) => el.id)
+      )
+    ).toEqual(["style", "logo", "script"]);
+    await context.close();
+  });
+
+  it("still takes ads out of a page with a link inside an SVG", async (ctx) => {
+    if (!browser) return ctx.skip();
+
+    const { context, page } = await open(`
+      <svg><link href="https://ads.example/icon.css"></link></svg>
+      <img id="ad-img" src="https://ads.example/a.png">
+    `);
+
+    expect(await removeAdElements(page, blocker)).toBe(1);
+    expect(await page.locator("#ad-img").count()).toBe(0);
+    await context.close();
+  });
+
+  it("takes out an ad image that's preloaded", async (ctx) => {
+    if (!browser) return ctx.skip();
+
+    const { context, page } = await open(`
+      <link id="preload" rel="preload" as="image" href="https://imgads.example/a.png">
+      <link id="font" rel="preload" as="font" href="https://imgads.example/a.woff2" crossorigin>
+    `);
+
+    expect(await removeAdElements(page, blocker)).toBe(1);
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll("[id]")).map((el) => el.id)
+      )
+    ).toEqual(["font"]);
     await context.close();
   });
 });

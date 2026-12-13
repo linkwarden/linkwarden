@@ -90,15 +90,34 @@ describe("getAdBlocker", () => {
     vi.unstubAllGlobals();
   });
 
-  it("gives up on a download that takes longer than a minute", async () => {
+  it("gives up on a download that takes longer than a minute, and stops it", async () => {
     const { fromLists, getAdBlocker } = await load();
-    fromLists.mockReturnValue(new Promise(() => {}));
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_, reject) => {
+            signals.push(init!.signal!);
+            init?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted"))
+            );
+          })
+      )
+    );
+    fromLists.mockImplementation(async (fetchList: any, urls: string[]) => {
+      await Promise.all(urls.map((url) => fetchList(url)));
+      return lists("never");
+    });
 
     const asked = getAdBlocker();
     await vi.advanceTimersByTimeAsync(MINUTE);
 
     expect(await asked).toBeNull();
     expect(logged.mock.calls[0].join(" ")).toContain("timed out");
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("downloads the lists again after a day, using the old ones until the new ones are in", async () => {
