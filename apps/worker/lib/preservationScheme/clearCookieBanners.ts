@@ -176,8 +176,6 @@ let loadFailureLogged = false;
 // Returns whether a banner was clicked or hidden. It never throws, since a
 // banner left in place shouldn't cost the rest of the archive.
 export default async function clearCookieBanners(page: Page) {
-  if (process.env.DISABLE_COOKIE_BANNER_REMOVAL === "true") return false;
-
   let script: string;
   try {
     script = loadAssets().script;
