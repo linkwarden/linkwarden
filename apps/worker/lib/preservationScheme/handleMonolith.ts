@@ -48,6 +48,9 @@ export default async function handleMonolith(
       ? null
       : await getSsrfProxyUrl();
 
+  // The archive timed out while the page was being prepared
+  if (signal.aborted) return;
+
   await removeStaleRunDirs();
   const runDir = await createRunDir();
   const tempDirEnv = runDir ? { TMPDIR: runDir } : {};
@@ -85,6 +88,11 @@ export default async function handleMonolith(
         : { ...process.env, ...tempDirEnv },
     });
 
+    // Monolith can be killed (on timeout) or exit before it has read the whole
+    // page, and writing to it then fails with EPIPE. Left unhandled, that
+    // crashes the worker. The child's "error" and "close" handlers below
+    // report the failure instead.
+    child.stdin.on("error", () => {});
     child.stdin.write(pageContent);
     child.stdin.end();
 

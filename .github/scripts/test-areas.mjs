@@ -29,7 +29,11 @@ const suites = {
       Web: ["apps/web/"],
       Extension: ["apps/extension/"],
       Mobile: ["apps/mobile/"],
-      "Worker and packages": ["apps/worker/", "packages/"],
+      "Worker and packages": [
+        "apps/worker/",
+        "packages/",
+        "dockerfile.test.ts",
+      ],
     },
   },
   integration: {
