@@ -4,7 +4,7 @@ import {
   useQueryClient,
   UseQueryResult,
 } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 import { Highlight } from "@linkwarden/prisma/client";
 import { PostHighlightSchemaType } from "@linkwarden/lib/schemaValidation";
 import { MobileAuth } from "@linkwarden/types/global";

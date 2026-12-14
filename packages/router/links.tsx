@@ -13,7 +13,7 @@ import {
   MobileAuth,
   TagIncludingLinkCount,
 } from "@linkwarden/types/global";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 import {
   LinkArchiveActionSchemaType,
   PostLinkSchemaType,

@@ -1,4 +1,5 @@
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "@linkwarden/router/session";
+import { signOut } from "@/lib/client/auth";
 import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { useRouter } from "next/router";

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import React, { useState, FormEvent } from "react";
 import { toast } from "react-hot-toast";
-import { signIn } from "next-auth/react";
+import { signInWithCredentials, signInWithProvider } from "@/lib/client/auth";
 import { useRouter } from "next/router";
 import CenteredForm from "@/components/CenteredForm";
 import TextInput from "@/components/TextInput";
 import { Button } from "@/components/ui/button";
 import { getLogins } from "./api/v1/logins";
 import { GetServerSideProps, InferGetServerSidePropsType } from "next";
-import { getToken } from "next-auth/jwt";
+import getTokenFromRequest from "@/lib/api/getTokenFromRequest";
 import { prisma } from "@linkwarden/prisma";
 import { serverSideTranslations } from "next-i18next/serverSideTranslations";
 import { i18n } from "next-i18next.config";
@@ -85,10 +85,9 @@ export default function Register({
           if (form.email && config?.EMAIL_PROVIDER) {
             // Logging in emails a verification code, which is then entered
             // together with this password
-            await signIn("credentials", {
+            await signInWithCredentials({
               username: form.email,
               password: form.password,
-              redirect: false,
             });
 
             setVerifyEmail(true);
@@ -105,11 +104,10 @@ export default function Register({
   }
 
   async function verifyEmailCode(code: string) {
-    const res = await signIn("credentials", {
-      username: form.email,
+    const res = await signInWithCredentials({
+      username: form.email as string,
       password: form.password,
       code,
-      redirect: false,
     });
 
     if (!res?.ok) toast.error(res?.error || t("invalid_credentials"));
@@ -120,7 +118,7 @@ export default function Register({
 
     const load = toast.loading(t("authenticating"));
 
-    await signIn(method, {});
+    await signInWithProvider(method);
 
     toast.dismiss(load);
 
@@ -329,7 +327,7 @@ const getServerSideProps: GetServerSideProps = async (ctx) => {
   const acceptLanguageHeader = ctx.req.headers["accept-language"];
   const availableLanguages = i18n.locales;
 
-  const token = await getToken({ req: ctx.req });
+  const token = await getTokenFromRequest(ctx.req);
 
   if (token) {
     const user = await prisma.user.findUnique({

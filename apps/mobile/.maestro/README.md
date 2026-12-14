@@ -86,6 +86,14 @@ maestro test .maestro/email --exclude-tags older-server -e E2E_BASE_URL=http://l
 
 Each run creates new accounts with `@lab.test` addresses. These flows have only been run on iOS so far.
 
+## Rate limit flow
+
+`rate-limit/login-too-many-attempts.yaml` checks that the app shows the server's wait message after too many sign-in attempts. Servers only limit them in production, so build and start one with `yarn web:build` and `yarn web:start` from the repo root, without `DISABLE_AUTH_RATE_LIMIT`, then run from `apps/mobile`:
+
+```bash
+maestro test .maestro/rate-limit
+```
+
 ## Writing flows
 
 - Prefer `id:` selectors backed by a `testID` prop over visible text, so copy changes don't break flows. Icon-only buttons should get an `accessibilityLabel` instead, which screen readers use too.

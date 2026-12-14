@@ -9,7 +9,7 @@ import {
 } from "vitest";
 import { Readable } from "stream";
 import crypto from "crypto";
-import { encode, JWT } from "next-auth/jwt";
+import { encodeLegacyToken } from "./auth/legacyToken";
 
 // Usage analytics events sent by the real API routes, against a real database
 // (DATABASE_URL), with PostHog itself replaced by a mock.
@@ -112,16 +112,16 @@ const createUser = async (shareUsageAnalytics = true) => {
   return user;
 };
 
-// The cookie next-auth gives a browser that signed in
+// The cookie NextAuth gave a browser that signed in before Better Auth
 const signedIn = async (userId: number): Promise<Request> => ({
   cookies: {
-    [COOKIE]: await encode({
+    [COOKIE]: await encodeLegacyToken({
       token: {
         id: userId,
         sub: userId,
         sessionId: crypto.randomUUID(),
         sessionVersion: 0,
-      } as JWT,
+      },
       secret: SECRET,
     }),
   },

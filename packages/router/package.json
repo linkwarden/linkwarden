@@ -14,7 +14,6 @@
   "peerDependencies": {
     "@tanstack/react-query": "^5.51.15",
     "@tanstack/react-query-devtools": "^5.51.15",
-    "next-auth": "^4.22.1",
     "react": "^19.1.0"
   }
 }

@@ -416,11 +416,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(onboarding.status).toBe(200);
         expect(onboarding.body.response.hasPassword).toBe(true);
         const after = await stored(invited.id);
-        expect(after).toMatchObject({
-          name: "Invited",
-          passwordRetries: 0,
-          passwordRetryAt: null,
-        });
+        expect(after.name).toBe("Invited");
         expect(bcrypt.compareSync(NEW_PASSWORD, after.password!)).toBe(true);
       });
 

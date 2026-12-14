@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useTranslation } from "next-i18next";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 
 const useUsers = () => {
   const { status } = useSession();

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useTranslation } from "next-i18next";
 import { useDeleteUser } from "@linkwarden/router/users";
 import { useState } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@linkwarden/router/session";
 import { useConfig } from "@linkwarden/router/config";
 import { Separator } from "../ui/separator";
 

@@ -279,14 +279,14 @@ test.describe("Usage analytics privacy", () => {
       });
 
       await second.evaluate(async () => {
-        const { csrfToken } = await (await fetch("/api/v1/auth/csrf")).json();
-        await fetch("/api/v1/auth/signout", {
+        await fetch("/api/v1/auth/sign-out", {
           method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ csrfToken, json: "true" }),
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
         });
+        // How Better Auth tells the other tabs
         localStorage.setItem(
-          "nextauth.message",
+          "better-auth.message",
           JSON.stringify({
             event: "session",
             data: { trigger: "signout" },

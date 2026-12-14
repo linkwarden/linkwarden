@@ -13,7 +13,9 @@ const emailEnabled =
 
 export default async function updateUserById(
   userId: number,
-  body: AccountSettings
+  body: AccountSettings,
+  // The web session making the change, which stays signed in after a password change
+  currentSessionId?: string
 ) {
   const dataValidation = UpdateUserSchema().safeParse(body);
 
@@ -121,19 +123,7 @@ export default async function updateUserById(
       };
     }
 
-    const passwordCheck = await checkPassword(
-      user.id,
-      user.password,
-      data.password
-    );
-
-    if (passwordCheck.status === "too_many_attempts")
-      return {
-        response: passwordCheck.response,
-        status: 429,
-      };
-
-    if (passwordCheck.status === "incorrect") {
+    if (!checkPassword(user.password, data.password)) {
       return {
         response: "Password is incorrect.",
         status: 400,
@@ -165,18 +155,7 @@ export default async function updateUserById(
       };
 
     if (!isCreatingPassword && user?.password && data.oldPassword) {
-      const passwordCheck = await checkPassword(
-        user.id,
-        user.password,
-        data.oldPassword
-      );
-
-      if (passwordCheck.status === "too_many_attempts")
-        return {
-          response: passwordCheck.response,
-          status: 429,
-        };
-      else if (passwordCheck.status === "incorrect")
+      if (!checkPassword(user.password, data.oldPassword))
         return {
           response: "Old password is incorrect.",
           status: 400,
@@ -252,9 +231,6 @@ export default async function updateUserById(
       referredBy:
         !user?.referredBy && data.referredBy ? data.referredBy : undefined,
       password: setsPassword ? newHashedPassword : undefined,
-      // A new password starts with no wrong attempts
-      passwordRetries: setsPassword ? 0 : undefined,
-      passwordRetryAt: setsPassword ? null : undefined,
     },
     include: {
       subscriptions: true,
@@ -286,7 +262,8 @@ export default async function updateUserById(
   }
 
   // A changed password signs out every session and revokes every access token
-  if (data.newPassword && user?.password) await revokeUserSessions(userId);
+  if (data.newPassword && user?.password)
+    await revokeUserSessions(userId, currentSessionId);
 
   const {
     password,

@@ -123,7 +123,7 @@ describe("captureEvent with a real PostHog client", () => {
 
     captureEvent({
       req: request({
-        cookie: "next-auth.session-token=session-secret",
+        cookie: "better-auth.session_token=session-secret",
         authorization: "Bearer token-secret",
         "x-forwarded-for": "203.0.113.7",
         "user-agent": "Mozilla/5.0 Firefox/140.0",

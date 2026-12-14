@@ -57,7 +57,7 @@ export async function csrfToken(actor: APIRequestContext) {
   return (await (await actor.get("/api/v1/auth/csrf")).json()).csrfToken;
 }
 
-/** Signs in through the NextAuth credentials provider; returns the error, or null. */
+/** Signs in through NextAuth's credentials route, which still works; returns the error, or null. */
 export async function credentialsLogin(
   actor: APIRequestContext,
   username: string,
@@ -93,12 +93,22 @@ export async function register(
   });
 }
 
-/** Asks NextAuth for an email link (magic link or invitation) to this address. */
+/**
+ * Asks for an email link to this address: an invitation, or a magic link,
+ * which NextAuth's email provider sent at /api/v1/auth/signin/email and
+ * nothing offers anymore.
+ */
 export async function requestEmailLink(
   actor: APIRequestContext,
   provider: "email" | "invite",
   email: string
 ) {
+  if (provider === "invite")
+    return actor.post("/api/v1/auth/invite/send", {
+      data: { email, callbackURL: "/" },
+      headers: { origin: baseURL },
+    });
+
   return actor.post(`/api/v1/auth/signin/${provider}`, {
     form: {
       email,
@@ -109,7 +119,7 @@ export async function requestEmailLink(
   });
 }
 
-/** Opens a link from an email; /auth/verify pages forward to the NextAuth email callback. */
+/** Opens a link from an email; old /auth/verify links forward to the callback NextAuth's email provider had. */
 export async function followEmailLink(actor: APIRequestContext, link: string) {
   const url = new URL(
     link.replace("/auth/verify?", "/api/v1/auth/callback/email?")
@@ -169,8 +179,10 @@ export async function oidcSignIn(
     body: JSON.stringify(identity),
   });
 
-  const response = await actor.post("/api/v1/auth/signin/oidc", {
-    form: { csrfToken: await csrfToken(actor), callbackUrl: "/", json: "true" },
+  // What the login page's button sends
+  const response = await actor.post("/api/v1/auth/sign-in/social", {
+    data: { provider: "oidc", callbackURL: "/", errorCallbackURL: "/login" },
+    headers: { origin: baseURL },
   });
   const final = await actor.get((await response.json()).url);
 

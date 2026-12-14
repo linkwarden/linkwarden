@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "@linkwarden/router/session";
 import { useConfig } from "@linkwarden/router/config";
 import { useUser } from "@linkwarden/router/user";
 import { setAnalyticsAllowed, startAnalytics } from "@/lib/client/analytics";

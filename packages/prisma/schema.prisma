@@ -8,21 +8,52 @@ datasource db {
 }
 
 model Account {
-  id                String  @id @default(cuid())
-  userId            Int
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String?
-  access_token      String?
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String?
-  session_state     String?
-  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                    String    @id @default(cuid())
+  userId                Int
+  type                  String    @default("oauth")
+  provider              String
+  providerAccountId     String
+  refresh_token         String?
+  access_token          String?
+  expires_at            Int?
+  token_type            String?
+  scope                 String?
+  id_token              String?
+  session_state         String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  /// Better Auth requires this column; Linkwarden keeps passwords on User and never writes it
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    Int
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([identifier])
 }
 
 model User {
@@ -39,6 +70,7 @@ model User {
   parentSubscription      Subscription?         @relation("ChildUsers", fields: [parentSubscriptionId], references: [id])
   parentSubscriptionId    Int?
   accounts                Account[]
+  sessions                Session[]
   collections             Collection[]
   tags                    Tag[]
   pinnedLinks             Link[]                @relation("PinnedLinks")
@@ -73,6 +105,8 @@ model User {
   shareUsageAnalytics     Boolean               @default(true)
   trialEndEmailSent       Boolean               @default(false)
   sessionVersion          Int                   @default(0)
+  /// Unused since sign-in attempts are limited per client address. Kept so a
+  /// rollback to 2.17 still finds them; drop in a later release.
   passwordRetries         Int                   @default(0)
   passwordRetryAt         DateTime?
   createdAt               DateTime              @default(now())

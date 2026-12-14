@@ -582,5 +582,10 @@
   "continue_with_google": "Continue with Google",
   "privacy": "Privacy",
   "share_usage_analytics": "Share usage analytics",
-  "share_usage_analytics_desc": "Helps us see which features get used, like how many links are added each day. The contents of your links, collections, and tags are never included."
+  "share_usage_analytics_desc": "Helps us see which features get used, like how many links are added each day. The contents of your links, collections, and tags are never included.",
+  "login_error_link_expired": "This sign-in link is no longer valid. It may have been used already, or it expired.",
+  "login_error_access_denied": "This account can't be signed into with that link.",
+  "login_error_signup_disabled": "New accounts can't be created with this sign-in method.",
+  "login_error_account_not_linked": "An account with this email already exists. Sign in the way you usually do.",
+  "login_error": "Couldn't sign in. Please try again."
 }
