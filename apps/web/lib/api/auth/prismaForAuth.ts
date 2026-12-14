@@ -48,6 +48,9 @@ function convertEmailVerified(data: unknown) {
   return { ...data, emailVerified: emailVerified ? new Date() : null };
 }
 
+// Prisma ignores case with ILIKE, where _ and % match any character
+const escapeLikePattern = (value: string) => value.replace(/[\\%_]/g, "\\$&");
+
 // NextAuth matched emails exactly and stored the provider's casing, so an SSO
 // user from before can have a mixed-case email that Better Auth's lowercased
 // lookup would miss
@@ -55,14 +58,22 @@ function matchEmailIgnoringCase(where: unknown) {
   if (!where || typeof where !== "object") return where;
 
   const { email } = where as { email?: unknown };
+  const equals = (email as { equals?: unknown } | null)?.equals;
 
   if (
     email &&
     typeof email === "object" &&
-    typeof (email as { equals?: unknown }).equals === "string" &&
+    typeof equals === "string" &&
     !("mode" in email)
   )
-    return { ...where, email: { ...email, mode: "insensitive" } };
+    return {
+      ...where,
+      email: {
+        ...email,
+        equals: escapeLikePattern(equals),
+        mode: "insensitive",
+      },
+    };
 
   return where;
 }

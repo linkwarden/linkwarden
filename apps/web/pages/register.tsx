@@ -118,9 +118,11 @@ export default function Register({
 
     const load = toast.loading(t("authenticating"));
 
-    await signInWithProvider(method);
+    const res = await signInWithProvider(method);
 
     toast.dismiss(load);
+
+    if (!res.ok) toast.error(t("login_error"));
 
     setSubmitLoader(false);
   }

@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import type { AppleOptions } from "better-auth";
+import { validateAuthorizationCode } from "better-auth/oauth2";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { decodeJwt } from "jose";
 import * as process from "process";
@@ -32,6 +33,8 @@ type ProviderDefinition = {
   // How NextAuth sent the client secret to the token endpoint
   authentication?: "basic" | "post";
   tokenHeaders?: Record<string, string>;
+  // Replaces Better Auth's token request
+  getToken?: GenericOAuthConfig["getToken"];
   // Fetches the raw profile; defaults to the ID token's claims or the userinfo endpoint
   getProfile?: (tokens: Tokens) => Promise<RawProfile | null>;
   profile: (profile: RawProfile) => LinkwardenProfile;
@@ -58,6 +61,36 @@ export function isAuthProviderEnabled(entry: AuthProviderEntry) {
 
 export function getAuthProviderButtonName(entry: AuthProviderEntry) {
   return process.env[entry.customNameEnv] ?? entry.defaultName;
+}
+
+// Better Auth won't start when a provider has no client secret, which would
+// take every sign-in down, and a provider can't work without a client ID
+// either. Such a provider is left out (its button then says the sign-in
+// couldn't start) and the server log says why.
+export function buildEnabledAuthProviders() {
+  return authProviders.filter(isAuthProviderEnabled).flatMap((entry) => {
+    try {
+      const provider = entry.build();
+
+      if (provider.kind === "apple")
+        // Signs it now, so missing Apple keys show up here
+        void provider.config.clientSecret;
+      else if (!provider.config.clientId)
+        throw new Error("its client ID isn't set.");
+      else if (!provider.config.clientSecret)
+        throw new Error("its client secret isn't set.");
+
+      return [provider];
+    } catch (error) {
+      console.error(
+        `Sign-in with ${getAuthProviderButtonName(entry)} is turned off: ${
+          error instanceof Error ? error.message : error
+        }`
+      );
+
+      return [];
+    }
+  });
 }
 
 // Better Auth turns away logins without an email, which some providers never
@@ -89,6 +122,76 @@ async function getJson(url: string, init?: RequestInit) {
   if (!response.ok) return null;
 
   return (await response.json()) as RawProfile;
+}
+
+// openid-client, which NextAuth used, took an issuer's own address as well
+// and added the rest of the discovery document's path
+export function discoveryDocumentUrl(url: string | undefined) {
+  if (!url) return url;
+
+  try {
+    const parsed = new URL(url);
+
+    if (!parsed.pathname.includes("/.well-known/"))
+      parsed.pathname = `${parsed.pathname.replace(
+        /\/$/,
+        ""
+      )}/.well-known/openid-configuration`;
+
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+const discoveryDocuments = new Map<string, Promise<RawProfile>>();
+
+// Kept after the first success, with the time limit Better Auth gives its own
+// lookups after startup
+function getDiscoveryDocument(url: string) {
+  let document = discoveryDocuments.get(url);
+
+  if (!document) {
+    document = getJson(url, { signal: AbortSignal.timeout(10_000) }).then(
+      (json) => {
+        if (typeof json?.token_endpoint !== "string")
+          throw new Error(`${url} names no token endpoint.`);
+
+        return json;
+      }
+    );
+    document.catch(() => discoveryDocuments.delete(url));
+    discoveryDocuments.set(url, document);
+  }
+
+  return document;
+}
+
+// Better Auth sends the client secret as Basic auth unless told otherwise,
+// while openid-client (NextAuth) put it in the request body when that was the
+// only way the provider's discovery document listed
+function tokenRequestFromDiscovery(
+  discoveryUrl: string,
+  clientId: string | undefined,
+  clientSecret: string | undefined
+): GenericOAuthConfig["getToken"] {
+  return async ({ code, codeVerifier, redirectURI }) => {
+    const discovery = await getDiscoveryDocument(discoveryUrl);
+    const methods = discovery.token_endpoint_auth_methods_supported;
+    const bodyOnly =
+      Array.isArray(methods) &&
+      !methods.includes("client_secret_basic") &&
+      methods.includes("client_secret_post");
+
+    return validateAuthorizationCode({
+      code,
+      codeVerifier,
+      redirectURI,
+      options: { clientId, clientSecret },
+      tokenEndpoint: discovery.token_endpoint,
+      authentication: bodyOnly ? "post" : "basic",
+    });
+  };
 }
 
 const bearer = (tokens: Tokens) => ({
@@ -123,6 +226,7 @@ function generic(
       pkce: definition.pkce ?? false,
       authentication: definition.authentication ?? "basic",
       authorizationHeaders: definition.tokenHeaders,
+      getToken: definition.getToken,
       // NextAuth didn't bind a nonce to ID tokens, and not every provider returns one
       disableIdTokenNonceBinding: true,
       disableSignUp: newSsoUsersDisabled(),
@@ -169,24 +273,28 @@ function genericOidc(opts: {
   envPrefix: string;
   scope?: string;
 }) {
-  return generic(
-    opts.id,
-    opts.name,
-    process.env[`${opts.envPrefix}_CLIENT_ID`],
-    process.env[`${opts.envPrefix}_CLIENT_SECRET`],
-    {
-      discoveryUrl: process.env[`${opts.envPrefix}_WELLKNOWN_URL`],
-      scopes: (opts.scope ?? "openid email profile").split(" "),
-      pkce: true,
-      getProfile: idTokenClaims,
-      profile: (profile) => ({
-        id: profile.sub,
-        name: profile.name,
-        email: profile.email,
-        username: profile.preferred_username,
-      }),
-    }
+  const clientId = process.env[`${opts.envPrefix}_CLIENT_ID`];
+  const clientSecret = process.env[`${opts.envPrefix}_CLIENT_SECRET`];
+  const discoveryUrl = discoveryDocumentUrl(
+    process.env[`${opts.envPrefix}_WELLKNOWN_URL`]
   );
+
+  return generic(opts.id, opts.name, clientId, clientSecret, {
+    discoveryUrl,
+    // These can point at any provider, so the secret goes the way its discovery document asks
+    getToken: discoveryUrl
+      ? tokenRequestFromDiscovery(discoveryUrl, clientId, clientSecret)
+      : undefined,
+    scopes: (opts.scope ?? "openid email profile").split(" "),
+    pkce: true,
+    getProfile: idTokenClaims,
+    profile: (profile) => ({
+      id: profile.sub,
+      name: profile.name,
+      email: profile.email,
+      username: profile.preferred_username,
+    }),
+  });
 }
 
 const wellKnown = (issuer: string | undefined) =>
@@ -360,6 +468,13 @@ export const authProviders: AuthProviderEntry[] = [
     build: () => {
       const tenant = process.env.AZURE_AD_TENANT_ID ?? "common";
       const clientId = process.env.AZURE_AD_CLIENT_ID;
+      // Their discovery documents name the issuer
+      // https://login.microsoftonline.com/{tenantid}/v2.0, which Better Auth
+      // compares to the ID token's as is (NextAuth filled in the token's
+      // tenant), so these use the endpoints directly
+      const sharedTenant = ["common", "organizations", "consumers"].includes(
+        tenant.toLowerCase()
+      );
 
       return generic(
         "azure-ad",
@@ -367,7 +482,14 @@ export const authProviders: AuthProviderEntry[] = [
         clientId,
         process.env.AZURE_AD_CLIENT_SECRET,
         {
-          discoveryUrl: `https://login.microsoftonline.com/${tenant}/v2.0/.well-known/openid-configuration?appid=${clientId}`,
+          ...(sharedTenant
+            ? {
+                authorizationUrl: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize`,
+                tokenUrl: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
+              }
+            : {
+                discoveryUrl: `https://login.microsoftonline.com/${tenant}/v2.0/.well-known/openid-configuration?appid=${clientId}`,
+              }),
           scopes: ["openid", "profile", "email"],
           getProfile: async (tokens) => {
             const claims = await idTokenClaims(tokens);
@@ -1483,6 +1605,8 @@ export const authProviders: AuthProviderEntry[] = [
         {
           discoveryUrl:
             "https://id.twitch.tv/oauth2/.well-known/openid-configuration",
+          // The only way Twitch's discovery document lists, which NextAuth followed
+          authentication: "post",
           scopes: ["openid", "user:read:email"],
           authorizationUrlParams: {
             claims: JSON.stringify({

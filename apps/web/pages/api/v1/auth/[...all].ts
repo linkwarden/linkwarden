@@ -14,7 +14,26 @@ const legacyPaths: Record<string, string> = {
   [`${AUTH_BASE_PATH}/callback/invite`]: `${AUTH_BASE_PATH}/invite/accept`,
 };
 
+// Proxy chains that add to X-Forwarded-Proto instead of replacing it send a
+// list ("https, https"), which Better Auth can't build the request's URL from
+function useFirstForwardedProto(req: NextApiRequest) {
+  const header = req.headers["x-forwarded-proto"];
+
+  if (header === undefined) return;
+
+  const proto = (Array.isArray(header) ? header[0] : header)
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+
+  if (proto === "http" || proto === "https")
+    req.headers["x-forwarded-proto"] = proto;
+  else delete req.headers["x-forwarded-proto"];
+}
+
 export default function authHandler(req: NextApiRequest, res: NextApiResponse) {
+  useFirstForwardedProto(req);
+
   const url = req.url ?? "";
   const queryStart = url.indexOf("?");
   const path = queryStart === -1 ? url : url.slice(0, queryStart);

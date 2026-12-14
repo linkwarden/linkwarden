@@ -94,8 +94,12 @@ function expireLegacyCookies(
     ctx.responseHeaders?.append("set-cookie", cookie);
 }
 
-// The current session, from a Better Auth cookie or, for sessions from before
-// Better Auth, a NextAuth cookie that is swapped for a Better Auth session
+// The current session, from a Better Auth cookie or a NextAuth one. A web
+// session from before Better Auth is swapped for a Better Auth session and
+// revoked, so a copy of its cookie stops working. An app session or API key
+// (the mobile app puts its session in its web views' cookies) is checked on
+// every request instead, like NextAuth did, so revoking it ends the web view's
+// access too and nothing is stored for it.
 export async function getOrUpgradeSession(ctx: GenericEndpointContext) {
   const session = await getSessionFromCtx(ctx);
 
@@ -106,23 +110,36 @@ export async function getOrUpgradeSession(ctx: GenericEndpointContext) {
   if (!hasLegacySessionCookie(cookies)) return null;
 
   const legacySession = await getLegacyCookieSession(cookies);
+  const user = legacySession
+    ? await ctx.context.internalAdapter.findUserById(String(legacySession.id))
+    : null;
+
+  if (!legacySession || !user) {
+    expireLegacyCookies(ctx, cookies);
+    return null;
+  }
+
+  if (!legacySession.sessionId)
+    return {
+      session: {
+        id: legacySession.jti,
+        userId: user.id,
+        expiresAt: new Date(legacySession.exp * 1000),
+        createdAt: new Date(legacySession.iat * 1000),
+        updatedAt: new Date(legacySession.iat * 1000),
+      },
+      user,
+    };
 
   expireLegacyCookies(ctx, cookies);
 
-  if (!legacySession) return null;
+  const upgraded = await startSession(ctx, legacySession.id);
 
-  const user = await prisma.user.findUnique({
-    where: {
-      id: legacySession.id,
-    },
-    select: {
-      id: true,
-    },
-  });
+  await revokeLegacySession(legacySession).catch((error) =>
+    console.error("Could not revoke the carried over session:", error)
+  );
 
-  if (!user) return null;
-
-  return await startSession(ctx, user.id);
+  return upgraded;
 }
 
 const formBodyMetadata = {
@@ -150,6 +167,8 @@ export const nextAuthCompat = () =>
         "/csrf",
         { method: "GET" },
         async (ctx) => {
+          ctx.setHeader("cache-control", "no-store");
+
           let csrfToken = readCsrfCookie(getRequestCookies(ctx));
 
           if (!csrfToken) {

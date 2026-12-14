@@ -614,7 +614,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(await isSignedIn(legacyCookie(nextAuthCookie))).toBe(false);
       });
 
-      it("carries the mobile app's session over in its account settings web view", async () => {
+      it("signs the mobile app's account settings web view in with the app session, like NextAuth", async () => {
         const user = await createUser();
         const phone = await appSession(user.id);
         // WebViewModal puts the app session in the cookie NextAuth read
@@ -625,12 +625,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
           String(user.id)
         );
         expect(await browserIsSignedIn(browser)).toBe(true);
+        expect(Array.from(browser.jar.keys())).toEqual([
+          `__Secure-${LEGACY_COOKIE}`,
+        ]);
 
-        // Signing out in the app doesn't touch the web view's own session
+        // Signing out in the app signs the web view out too
         await call(sessionRoute, { ...bearer(phone), method: "DELETE" });
-        const replayed = createBrowser(server.origin);
-        replayed.jar.set(`__Secure-${LEGACY_COOKIE}`, phone);
-        expect((await getSession(replayed)).body).toBeNull();
+        expect((await getSession(browser)).body).toBeNull();
+        expect(await browserIsSignedIn(browser)).toBe(false);
       });
 
       it("only server-side session checks don't start sessions", async () => {

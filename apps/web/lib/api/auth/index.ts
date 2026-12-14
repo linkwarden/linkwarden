@@ -1,12 +1,12 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import type { NextApiRequest } from "next";
 import { prisma } from "@linkwarden/prisma";
 import captureEvent from "@/lib/api/captureEvent";
 import {
-  authProviders,
-  isAuthProviderEnabled,
+  buildEnabledAuthProviders,
   isPlaceholderEmail,
 } from "@/lib/api/authProviders";
 import {
@@ -23,9 +23,7 @@ import { invite } from "./plugins/invite";
 import { nextAuthCompat } from "./plugins/nextAuthCompat";
 import { sessionRotation } from "./plugins/sessionRotation";
 
-const enabledProviders = authProviders
-  .filter(isAuthProviderEnabled)
-  .map((entry) => entry.build());
+const enabledProviders = buildEnabledAuthProviders();
 
 const appleProvider = enabledProviders.find(
   (provider) => provider.kind === "apple"
@@ -133,10 +131,33 @@ export const auth = handleSetupError(
         generateId: false,
       },
       useSecureCookies: shouldUseSecureCookies(),
+      cookies: {
+        // Better Auth keeps an SSO login's state for 10 minutes but its cookie
+        // for 5 (NextAuth allowed 15 at the provider)
+        state: {
+          attributes: {
+            maxAge: 10 * 60,
+          },
+        },
+      },
       // Better Auth skips the check under test runners otherwise (see nextAuthCompat for the exceptions)
       disableOriginCheck: false,
     },
-    trustedOrigins: async (request) => getSameOriginOrigins(request),
+    trustedOrigins: async (request) => [
+      // Apple posts its callback from its own sign-in page
+      ...(appleProvider ? ["https://appleid.apple.com"] : []),
+      ...getSameOriginOrigins(request),
+    ],
+    hooks: {
+      // NextAuth never took a provider's ID token in place of the redirect to
+      // the provider, and nothing in Linkwarden sends one
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/social" && ctx.body?.idToken)
+          throw new APIError("BAD_REQUEST", {
+            message: "Signing in with an ID token isn't supported.",
+          });
+      }),
+    },
     rateLimit: {
       // passwordAttemptLimit covers the password checks outside Better Auth
       enabled: isAuthRateLimitEnabled(),
@@ -275,6 +296,21 @@ export const auth = handleSetupError(
             },
           }),
           after: async (session) => {
+            // Better Auth only deletes an expired session when its cookie comes
+            // back, so the ones that never do are cleared out here
+            await prisma.session
+              .deleteMany({
+                where: {
+                  userId: Number(session.userId),
+                  expiresAt: {
+                    lt: new Date(),
+                  },
+                },
+              })
+              .catch((error) =>
+                console.error("Could not clear expired sessions:", error)
+              );
+
             const user = await prisma.user.findUnique({
               where: {
                 id: Number(session.userId),

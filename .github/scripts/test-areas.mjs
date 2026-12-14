@@ -50,6 +50,7 @@ const suites = {
       path.endsWith(".spec.ts") && !path.startsWith("tests/email/"),
     areas: {
       Login: [
+        "tests/public/auth-compat.spec.ts",
         "tests/public/login.spec.ts",
         "tests/public/password-change-notice.spec.ts",
         "tests/public/preference-saves.spec.ts",

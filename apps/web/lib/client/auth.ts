@@ -30,13 +30,17 @@ export async function signInWithCredentials(credentials: Credentials) {
   return { ok: true, error: undefined };
 }
 
+// Sends the browser on to the provider, or answers that it couldn't (e.g. for
+// a provider the server left out because of missing settings)
 export async function signInWithProvider(provider: string) {
-  await authClient.signIn.social({
+  const { error } = await authClient.signIn.social({
     provider,
     // Back to this page, like NextAuth, which then sends the user on
     callbackURL: window.location.pathname + window.location.search,
     errorCallbackURL: "/login",
   });
+
+  return { ok: !error };
 }
 
 export async function sendInvite(
