@@ -123,6 +123,29 @@ export default function Subscribe() {
           </p>
 
           <p className="text-xs">{t("plus_tax")}</p>
+
+          {/* {REQUIRE_CC || daysLeft > 0 ? (
+            <fieldset className="w-full max-h-fit flex-col flex gap-2 px-4 pb-4 pt-2 rounded-xl border border-neutral-content">
+              <legend className="w-fit font-extralight px-2 border border-neutral-content rounded-xl text-xl">
+                {t("total")}
+              </legend>
+
+              <p className="text-sm">
+                {plan === Plan.monthly
+                  ? t("total_monthly_desc", {
+                      count: REQUIRE_CC ? 14 : daysLeft,
+                      monthlyPrice: "4",
+                    })
+                  : t("total_annual_desc", {
+                      count: REQUIRE_CC ? 14 : daysLeft,
+                      annualPrice: "36",
+                    })}
+              </p>
+              <p className="text-sm">{t("plus_tax")}</p>
+            </fieldset>
+          ) : (
+            <p className="text-xs">{t("plus_tax")}</p>
+          )} */}
         </div>
 
         {isCardTrial && <p>{t("payment_upfront_reason")}</p>}
