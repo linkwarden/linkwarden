@@ -145,8 +145,10 @@ export const authProviders: AuthProviderEntry[] = [
       FortyTwoProvider({
         id: "42-school",
         name: "42 School",
-        clientId: process.env.FORTY_TWO_CLIENT_ID!,
-        clientSecret: process.env.FORTY_TWO_CLIENT_SECRET!,
+        clientId: (process.env.FORTYTWO_CLIENT_ID ??
+          process.env.FORTY_TWO_CLIENT_ID)!,
+        clientSecret: (process.env.FORTYTWO_CLIENT_SECRET ??
+          process.env.FORTY_TWO_CLIENT_SECRET)!,
         profile(profile) {
           return {
             id: profile.id.toString(),
