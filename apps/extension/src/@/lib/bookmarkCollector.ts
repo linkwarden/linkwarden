@@ -1,10 +1,19 @@
 import { bookmarkableUrl } from "./bookmarkableUrl";
+import type { FolderSegment } from "./folderPlan";
 import { linksByUrl, usableFaviconUrl } from "./linkSelection";
 import type {
   BookmarkLink,
   BookmarkNode,
   BookmarkPickerData,
 } from "./pickerData";
+
+// Firefox Places root GUIDs are stable across locales and also used by Waterfox.
+const browserRoots = new Set([
+  "menu________",
+  "toolbar_____",
+  "unfiled_____",
+  "mobile______",
+]);
 
 function faviconLookup(tabs: chrome.tabs.Tab[]) {
   const exact = new Map<string, string>();
@@ -31,14 +40,18 @@ export function createBookmarkSnapshot(
   function visit(
     node: chrome.bookmarks.BookmarkTreeNode,
     folderPath: string,
+    folders: FolderSegment[],
     parentSelected: boolean
   ): BookmarkNode[] {
     const isSelected = parentSelected || node.id === clickedId;
     if (node.children) {
       const name = node.title || "Unnamed folder";
       const path = [folderPath, name].filter(Boolean).join(" / ");
+      const nextFolders = browserRoots.has(node.id)
+        ? folders
+        : [...folders, { id: node.id, name }];
       const children = node.children.flatMap((child) =>
-        visit(child, path, isSelected)
+        visit(child, path, nextFolders, isSelected)
       );
       return children.length
         ? [{ kind: "folder", id: node.id, name, path, children }]
@@ -51,6 +64,7 @@ export function createBookmarkSnapshot(
       title: node.title,
       url,
       folderPath,
+      folders,
       searchText: [node.title, node.url, folderPath].join(" ").toLowerCase(),
     });
     if (isSelected) selected.add(node.id);
@@ -60,7 +74,7 @@ export function createBookmarkSnapshot(
   const tree = roots.flatMap(
     (root) =>
       root.children?.flatMap((child) =>
-        visit(child, "", root.id === clickedId)
+        visit(child, "", [], root.id === clickedId)
       ) ?? []
   );
   const findIcon = faviconLookup(tabs);

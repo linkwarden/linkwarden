@@ -23,6 +23,7 @@ import { getShouldUseTagSearch, getTags } from "../../@/lib/actions/tags";
 import "../Popup/index.css";
 import { getBrowser } from "../../@/lib/utils";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
+import { collectionPath, planFolders } from "../../@/lib/folderPlan";
 import {
   BATCH_STORAGE_KEY,
   fingerprintCredential,
@@ -61,6 +62,8 @@ type Metadata = {
 };
 
 const queryClient = new QueryClient();
+const preserveFolderHelp =
+  'Recreate your bookmark folders as subcollections under the selected Linkwarden collection. Default browser containers (like "Bookmarks Toolbar") are omitted. Bookmarks not in folders go straight into the selected collection.';
 
 function Favicon({ url }: { url?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -187,6 +190,7 @@ export function Picker() {
   const [config, setConfig] = useState<configType>();
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [tagSearch, setTagSearch] = useState("");
+  const [preserveFolders, setPreserveFolders] = useState(false);
   const form = useForm<Metadata>({
     defaultValues: { collection: { name: "Unorganized" }, tags: [] },
   });
@@ -375,6 +379,24 @@ export function Picker() {
       (group) => inGroup(tab, group.windowId, group.id) && groupMatches(group)
     );
   const selectedLinks = entries.filter((link) => selected.has(link.id));
+  const preserveStructure = !!bookmarkData && preserveFolders;
+  const destinationRoot =
+    collectionsQuery.data?.find((item) => item.id === collection.id)
+      ?.pathname ?? collection.name;
+  let folderPlanError = "";
+  if (preserveStructure) {
+    try {
+      planFolders(
+        destinationRoot,
+        selectedLinks.filter((link) => "folders" in link)
+      );
+    } catch (error) {
+      folderPlanError =
+        error instanceof Error
+          ? error.message
+          : "Could not plan bookmark destinations.";
+    }
+  }
   const row = (link: (typeof entries)[number]) => (
     <label className="tab" key={link.id}>
       <input
@@ -393,6 +415,10 @@ export function Picker() {
   if (batch?.status === "running") {
     const fromBookmarks = batch.source === "bookmarks";
     const pendingTitle = fromBookmarks ? "Pending bookmarks" : "Pending tabs";
+    const preparation = batch.preparation;
+    const foldersReady = preparation?.collectionIds.length ?? 0;
+    const totalFolders = preparation?.steps.length ?? 0;
+    const preparingFolders = foldersReady < totalFolders;
     const total = batch.items.length;
     const percentage = Math.round((batch.results.length / total) * 100);
     return (
@@ -402,11 +428,28 @@ export function Picker() {
             <Help />
             <p className="eyebrow">LINKWARDEN</p>
           </div>
-          <h1>{fromBookmarks ? "Sending bookmarks" : "Sending tabs"}</h1>
-          <p role="status">
-            {batch.results.length} of {total} processed ({percentage}%)
-          </p>
-          <progress max={total} value={batch.results.length} />
+          <h1>
+            {preparingFolders
+              ? "Preparing collections"
+              : fromBookmarks
+                ? "Sending bookmarks"
+                : "Sending tabs"}
+          </h1>
+          {preparingFolders ? (
+            <>
+              <p role="status">
+                {foldersReady} of {totalFolders} collections ready
+              </p>
+              <progress max={totalFolders} value={foldersReady} />
+            </>
+          ) : (
+            <>
+              <p role="status">
+                {batch.results.length} of {total} processed ({percentage}%)
+              </p>
+              <progress max={total} value={batch.results.length} />
+            </>
+          )}
           <p className="processing-note">
             Keep this window open to follow progress, or reopen it from the
             Linkwarden tab or bookmark menu.
@@ -428,7 +471,13 @@ export function Picker() {
                 <thead>
                   <tr>
                     <th>{fromBookmarks ? "Bookmark" : "Tab"}</th>
-                    <th>{fromBookmarks ? "Folder" : "Group"}</th>
+                    <th>
+                      {fromBookmarks
+                        ? batch.preserveFolderStructure
+                          ? "Destination"
+                          : "Folder"
+                        : "Group"}
+                    </th>
                     {!fromBookmarks && <th>Window</th>}
                     <th>URL</th>
                   </tr>
@@ -597,7 +646,23 @@ export function Picker() {
               extension settings and connection.
             </p>
           )}
+          {folderPlanError && (
+            <p className="metadata-status" role="alert">
+              {folderPlanError}
+            </p>
+          )}
           <div className="actions">
+            {bookmarkData && (
+              <label className="preserve-folders" title={preserveFolderHelp}>
+                <input
+                  type="checkbox"
+                  checked={preserveFolders}
+                  onChange={(event) => setPreserveFolders(event.target.checked)}
+                  aria-description={preserveFolderHelp}
+                />
+                Preserve folder structure
+              </label>
+            )}
             <div className="action-buttons">
               <button
                 type="button"
@@ -649,7 +714,13 @@ export function Picker() {
                   <thead>
                     <tr>
                       <th>{bookmarkData ? "Bookmark" : "Tab"}</th>
-                      <th>{bookmarkData ? "Folder" : "Group"}</th>
+                      <th>
+                        {bookmarkData
+                          ? preserveStructure
+                            ? "Destination"
+                            : "Folder"
+                          : "Group"}
+                      </th>
                       {!bookmarkData && <th>Window</th>}
                       <th>URL</th>
                     </tr>
@@ -658,6 +729,15 @@ export function Picker() {
                     {selectedLinks.map((link) => {
                       const group =
                         "windowId" in link ? getGroup(link) : undefined;
+                      const folder =
+                        "folderPath" in link
+                          ? preserveStructure
+                            ? collectionPath(
+                                destinationRoot,
+                                link.folders ?? []
+                              )
+                            : link.folderPath
+                          : undefined;
                       return (
                         <tr key={link.id}>
                           <td>
@@ -675,10 +755,8 @@ export function Picker() {
                             </label>
                           </td>
                           <td>
-                            {"folderPath" in link ? (
-                              <span title={link.folderPath}>
-                                {link.folderPath || "-"}
-                              </span>
+                            {folder !== undefined ? (
+                              <span title={folder}>{folder || "-"}</span>
                             ) : group ? (
                               <span className="summary-group">
                                 <span
@@ -941,7 +1019,10 @@ export function Picker() {
             className="primary"
             type="button"
             disabled={
-              selectedLinks.length === 0 || !batchChecked || batchPending
+              selectedLinks.length === 0 ||
+              !batchChecked ||
+              batchPending ||
+              !!folderPlanError
             }
             onClick={() => {
               setFilter("");
@@ -956,13 +1037,20 @@ export function Picker() {
               const request = {
                 pickerId,
                 source: bookmarkData ? ("bookmarks" as const) : undefined,
+                preserveFolderStructure: preserveStructure || undefined,
                 items: selectedLinks.map((link) => {
                   const base = {
                     title: link.title || "",
                     url: bookmarkableUrl(link.url)!,
                   };
                   if ("folderPath" in link)
-                    return { ...base, folderPath: link.folderPath };
+                    return {
+                      ...base,
+                      folderPath: preserveStructure
+                        ? collectionPath(destinationRoot, link.folders)
+                        : link.folderPath,
+                      folders: preserveStructure ? link.folders : undefined,
+                    };
                   const group = getGroup(link);
                   return {
                     ...base,

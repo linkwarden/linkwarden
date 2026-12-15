@@ -11,6 +11,8 @@ import type {
 import { getConfig } from "../../@/lib/config";
 import { postLinkFetch } from "../../@/lib/actions/links";
 import { bookmarkableUrl } from "../../@/lib/bookmarkableUrl";
+import { planFolders } from "../../@/lib/folderPlan";
+import { prepareNextCollection } from "./prepareCollections";
 
 export function registerBatchTransfer(browser: typeof chrome) {
   if (!browser.alarms || !browser.runtime.onMessage) return;
@@ -29,8 +31,20 @@ export function registerBatchTransfer(browser: typeof chrome) {
     ] as BatchState | undefined;
   const write = (state: BatchState) =>
     browser.storage.session.set({ [BATCH_STORAGE_KEY]: state });
-  const alarmName = (state: BatchState) =>
-    `${BATCH_ALARM_PREFIX}${state.id}:${state.results.length}`;
+  const pendingPreparation = (state: BatchState) => {
+    const preparation = state.preparation;
+    return preparation &&
+      preparation.collectionIds.length < preparation.steps.length
+      ? preparation
+      : undefined;
+  };
+  const alarmName = (state: BatchState) => {
+    const preparation = pendingPreparation(state);
+    const step = preparation
+      ? `folders:${preparation.collectionIds.length}`
+      : state.results.length;
+    return `${BATCH_ALARM_PREFIX}${state.id}:${step}`;
+  };
   const schedule = async (state: BatchState) => {
     try {
       await browser.alarms.create(alarmName(state), { when: Date.now() + 10 });
@@ -38,9 +52,33 @@ export function registerBatchTransfer(browser: typeof chrome) {
       await write({
         ...state,
         status: "failed",
-        error: "Could not schedule the next link.",
+        error: pendingPreparation(state)
+          ? "Could not schedule collection preparation. No links were sent."
+          : "Could not schedule the next link.",
       });
     }
+  };
+
+  const advance = async (state: BatchState, previousAlarm: string) => {
+    await write(state);
+    await browser.alarms.clear(previousAlarm).catch(() => undefined);
+    if (state.status === "running") await schedule(state);
+  };
+  const stopPreparation = (
+    state: BatchState,
+    alarm: string,
+    reason: string
+  ) => {
+    const preparation = pendingPreparation(state)!;
+    const path = preparation.steps[preparation.collectionIds.length].path;
+    return advance(
+      {
+        ...state,
+        status: "failed",
+        error: `Could not prepare “${path}”. ${reason} No links were sent.`,
+      },
+      alarm
+    );
   };
 
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -57,6 +95,14 @@ export function registerBatchTransfer(browser: typeof chrome) {
           Date.now() - current.scheduledAt > 5000 &&
           !(await browser.alarms.get(alarmName(current)))
         ) {
+          if (pendingPreparation(current)) {
+            await stopPreparation(
+              current,
+              alarmName(current),
+              "Collection preparation was interrupted. Check whether the collection already exists before retrying."
+            );
+            return { ok: true };
+          }
           await write({
             ...current,
             status: "failed",
@@ -97,8 +143,16 @@ export function registerBatchTransfer(browser: typeof chrome) {
         throw new Error(
           "The server configuration changed. Reopen the picker and try again."
         );
+      const plan =
+        request.source === "bookmarks" && request.preserveFolderStructure
+          ? planFolders(request.collection.name, request.items)
+          : undefined;
       const state: BatchState = {
         ...request,
+        preparation:
+          plan && plan.steps.length > 1
+            ? { ...plan, collectionIds: [] }
+            : undefined,
         id: crypto.randomUUID(),
         status: "running",
         results: [],
@@ -127,6 +181,15 @@ export function registerBatchTransfer(browser: typeof chrome) {
         alarm.name !== alarmName(current)
       )
         return;
+      const preparation = pendingPreparation(current);
+      if (preparation?.inFlight) {
+        await stopPreparation(
+          current,
+          alarm.name,
+          "Collection preparation was interrupted. Check whether the collection already exists before retrying."
+        );
+        return;
+      }
       const index = current.results.length;
       let result: BatchResult;
       if (current.inFlight === index) {
@@ -144,12 +207,19 @@ export function registerBatchTransfer(browser: typeof chrome) {
           current.credentialFingerprint !==
             (await fingerprintCredential(config.apiKey))
         ) {
-          await write({
-            ...current,
-            status: "failed",
-            error:
-              "Linkwarden configuration changed or is missing. Remaining links were not sent.",
-          });
+          if (preparation)
+            await stopPreparation(
+              current,
+              alarm.name,
+              "Linkwarden configuration changed or is missing."
+            );
+          else
+            await write({
+              ...current,
+              status: "failed",
+              error:
+                "Linkwarden configuration changed or is missing. Remaining links were not sent.",
+            });
           return;
         }
         try {
@@ -157,16 +227,60 @@ export function registerBatchTransfer(browser: typeof chrome) {
             delayInMinutes: 0.5,
           });
         } catch {
+          if (preparation)
+            await stopPreparation(
+              current,
+              alarm.name,
+              "Could not schedule recovery."
+            );
+          else
+            await write({
+              ...current,
+              status: "failed",
+              error:
+                "Could not schedule recovery. Remaining links were not sent.",
+            });
+          return;
+        }
+        if (preparation) {
           await write({
             ...current,
-            status: "failed",
-            error:
-              "Could not schedule recovery. Remaining links were not sent.",
+            preparation: { ...preparation, inFlight: true },
           });
+          let prepared;
+          try {
+            prepared = await prepareNextCollection(
+              current,
+              preparation,
+              config
+            );
+          } catch (error) {
+            await stopPreparation(
+              current,
+              alarm.name,
+              error instanceof Error
+                ? error.message
+                : "Collection preparation failed."
+            );
+            return;
+          }
+          await advance(
+            { ...current, preparation: prepared, scheduledAt: Date.now() },
+            alarm.name
+          );
           return;
         }
         await write({ ...current, inFlight: index });
         const item = current.items[index];
+        const prepared = current.preparation;
+        const destination = prepared?.destinations[index];
+        const collection =
+          prepared && destination !== undefined
+            ? {
+                id: prepared.collectionIds[destination],
+                name: prepared.steps[destination].name,
+              }
+            : current.collection;
         try {
           const response = await postLinkFetch(
             config.baseUrl,
@@ -174,7 +288,7 @@ export function registerBatchTransfer(browser: typeof chrome) {
               url: item.url,
               name: item.title,
               description: item.title,
-              collection: current.collection,
+              collection,
               tags: current.tags,
             },
             config.apiKey,
@@ -208,9 +322,7 @@ export function registerBatchTransfer(browser: typeof chrome) {
         scheduledAt: Date.now(),
         status: results.length >= current.items.length ? "complete" : "running",
       };
-      await write(updated);
-      await browser.alarms.clear(alarm.name).catch(() => undefined);
-      if (updated.status === "running") await schedule(updated);
+      await advance(updated, alarm.name);
     }).catch((error) => console.error("Batch transfer failed", error));
   });
 }

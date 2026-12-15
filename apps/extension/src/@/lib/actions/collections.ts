@@ -38,10 +38,15 @@ function buildFullPath(
   return paths.join(' > ');
 }
 
-export async function getCollections(baseUrl: string, apiKey: string) {
+export async function getCollections(
+  baseUrl: string,
+  apiKey: string,
+  signal?: AbortSignal
+) {
   const url = `${baseUrl}/api/v1/collections`;
 
   const response = await axios.get<{ response: ResponseCollections[] }>(url, {
+    signal,
     headers: {
       Authorization: `Bearer ${apiKey}`,
     },

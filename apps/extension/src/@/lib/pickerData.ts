@@ -1,9 +1,11 @@
+import type { FolderSegment } from "./folderPlan";
 import type { PickerLink } from "./linkSelection";
 import type { CollectedTab } from "./tabCollector";
 
 export interface BookmarkLink extends PickerLink<string> {
   url: string;
   folderPath: string;
+  folders: FolderSegment[];
   searchText: string;
   faviconIndex?: number;
 }

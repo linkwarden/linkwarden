@@ -1,3 +1,5 @@
+import type { FolderPlan, FolderSegment } from "./folderPlan";
+
 export const BATCH_STORAGE_KEY = "linkwarden-batch-transfer";
 export const BATCH_ALARM_PREFIX = "linkwarden-batch-transfer:";
 
@@ -8,10 +10,12 @@ export type BatchItem = {
   groupColor?: string;
   windowLabel?: string;
   folderPath?: string;
+  folders?: FolderSegment[];
 };
 export type BatchRequest = {
   pickerId: string;
   source?: "bookmarks";
+  preserveFolderStructure?: boolean;
   items: BatchItem[];
   collection: { name: string; id?: number; ownerId?: number };
   tags: { name: string; id?: number }[];
@@ -22,10 +26,24 @@ export type BatchResult = {
   status: "saved" | "skipped" | "failed";
   message?: string;
 };
+export type CollectionRef = {
+  id: number;
+  parentId: number | null;
+  name: string;
+  ownerId: number;
+};
+
+export type FolderPreparation = FolderPlan & {
+  collectionIds: number[];
+  existing?: CollectionRef[];
+  inFlight?: boolean;
+};
+
 export type BatchState = BatchRequest & {
   id: string;
   status: "running" | "complete" | "failed";
   results: BatchResult[];
+  preparation?: FolderPreparation;
   inFlight?: number;
   scheduledAt: number;
   error?: string;
