@@ -95,9 +95,9 @@ describe("local storage paths", () => {
       isBase64: true,
     });
 
-    expect([...fs.readFileSync(expectedPath("archives/9/1.png"))]).toEqual([
-      1, 2, 3,
-    ]);
+    expect(
+      Array.from(fs.readFileSync(expectedPath("archives/9/1.png")))
+    ).toEqual([1, 2, 3]);
   });
 
   it("creates and removes folders in the same place", async () => {
