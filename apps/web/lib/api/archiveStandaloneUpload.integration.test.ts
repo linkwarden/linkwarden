@@ -814,6 +814,28 @@ describe("POST /api/v1/archives, a file Link in one request", () => {
     );
   });
 
+  it("refuses a repeated page that was saved with a trailing slash", async () => {
+    const user = await createUser("slashdupes", {
+      preventDuplicateLinks: true,
+    });
+    const collection = await createCollection(user.id);
+    await prisma.link.create({
+      data: {
+        url: `${PUBLIC_URL}/`,
+        collectionId: collection.id,
+        createdById: user.id,
+        collectionOrder: 1,
+      },
+    });
+
+    const res = await post(user.id, ArchivedFormat.monolith, htmlFile("dupe"), {
+      url: `${PUBLIC_URL}/`,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.response).toBe("Link already exists");
+    expect(await linksOf(user.id)).toHaveLength(1);
+  });
+
   it("still saves the same page twice for someone who allows duplicates", async () => {
     const user = await createUser("allowdupes");
 
