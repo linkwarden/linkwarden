@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import s3Client from "./s3Client";
+import { storageFolder } from "./storageFolder";
 import { PutObjectCommandInput, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 export async function removeFile({ filePath }: { filePath: string }) {
@@ -16,13 +17,7 @@ export async function removeFile({ filePath }: { filePath: string }) {
       console.log("Error", err);
     }
   } else {
-    const storagePath = process.env.STORAGE_FOLDER || "data";
-    const creationPath = path.join(
-      process.cwd(),
-      "../..",
-      storagePath,
-      filePath
-    );
+    const creationPath = path.join(storageFolder(), filePath);
 
     fs.unlink(creationPath, (err) => {
       if (err && err.code !== "ENOENT") console.log(err);
