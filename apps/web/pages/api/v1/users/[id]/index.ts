@@ -35,8 +35,10 @@ export default async function users(req: NextApiRequest, res: NextApiResponse) {
 
   const userId = token.id;
 
+  // Only DELETE lets the server admin act on another user. Reading and
+  // changing an account is for its owner.
   if (req.method === "GET") {
-    if (userId !== queryId && !isServerAdmin)
+    if (userId !== queryId)
       return res.status(401).json({ response: "Permission denied." });
 
     const users = await getUserById(userId);
@@ -77,7 +79,7 @@ export default async function users(req: NextApiRequest, res: NextApiResponse) {
   }
 
   if (req.method === "PUT") {
-    if (userId !== queryId && !isServerAdmin)
+    if (userId !== queryId)
       return res.status(401).json({ response: "Permission denied." });
 
     if (process.env.NEXT_PUBLIC_DEMO === "true")

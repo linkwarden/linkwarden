@@ -65,6 +65,7 @@ model User {
   archiveAsPDF            Boolean               @default(true)
   archiveAsReadable       Boolean               @default(true)
   archiveAsWaybackMachine Boolean               @default(false)
+  hideCookieBannersAndAds Boolean               @default(true)
   referredBy              String?
   dashboardSections       DashboardSection[]
   lastPickedAt            DateTime?
@@ -201,6 +202,7 @@ model Link {
 
   @@index([collectionId])
   @@index([collectionId, collectionOrder, id])
+  @@index([createdById])
 }
 
 model Tag {

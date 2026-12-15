@@ -1,16 +1,18 @@
 import http from "http";
 import net from "net";
+import { pipeline } from "stream";
 import { resolveHostnameForServerSideFetch } from "@linkwarden/lib/ssrf";
 
 /**
  * A localhost-only forward proxy that pins every outbound connection to an IP
  * that has just been validated by the SSRF allow-list.
  *
- * Subprocesses like `monolith` perform their own DNS resolution and fetching,
- * outside Playwright and `safeFetch`, so a hostname can pass a separate
- * validation check and then resolve to an internal address when the subprocess
- * connects (DNS rebinding / TOCTOU). Routing the subprocess through this proxy
- * (via HTTP(S)_PROXY) closes that gap: the proxy resolves the host once,
+ * Subprocesses like `monolith` and the local Chromium (see launchBrowser)
+ * perform their own DNS resolution and fetching, outside `safeFetch`, so a
+ * hostname can pass a separate validation check and then resolve to an
+ * internal address when the subprocess connects (DNS rebinding / TOCTOU).
+ * Routing the subprocess through this proxy (via HTTP(S)_PROXY, or Chromium's
+ * proxy setting) closes that gap: the proxy resolves the host once,
  * validates it, and connects the socket to that exact IP. For HTTPS the TLS
  * session stays end-to-end between the subprocess and the origin through the
  * CONNECT tunnel, so certificates and SNI are unaffected — only the IP the
@@ -21,11 +23,47 @@ let serverPromise: Promise<string> | null = null;
 
 const CONNECT_TIMEOUT_MS = 15_000;
 
-// Resolve to a single validated IP. resolveHostnameForServerSideFetch throws
-// UnsafeUrlError if the host is blocked or resolves to a blocked address.
-async function resolvePinnedAddress(hostname: string): Promise<string> {
+// How long an open connection may sit with nothing sent either way. A page
+// load waits 30 seconds for a slow server to answer, so this has to be longer.
+const IDLE_TIMEOUT_MS = 60_000;
+
+// How long each of a host's addresses gets to answer before the next one is
+// tried. Node's default, 250ms, gives up on far-away servers, and on any
+// server after one lost packet, and the address it moves on to may be one
+// this machine can't reach at all (IPv6 where there's none).
+const ATTEMPT_TIMEOUT_MS = 2_500;
+
+// Headers meant for the proxy rather than the site. Chrome's Proxy-Connection
+// would tell the site a proxy is in use.
+const HOP_BY_HOP_HEADERS = [
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "upgrade",
+];
+
+// Resolves the host once and returns a lookup that hands back only the
+// addresses that passed the check, so the socket can't land anywhere else and
+// can still try the next address when the first one doesn't answer.
+// resolveHostnameForServerSideFetch throws UnsafeUrlError if the host is
+// blocked or resolves to a blocked address. Node skips the lookup for an IP
+// literal, which is then the address that was checked.
+async function resolvePinnedLookup(
+  hostname: string
+): Promise<net.LookupFunction> {
   const addresses = await resolveHostnameForServerSideFetch(hostname);
-  return addresses[0].address;
+
+  return ((_hostname, options, callback) => {
+    if (options.all) {
+      callback(null, [...addresses]);
+    } else {
+      callback(null, addresses[0].address, addresses[0].family);
+    }
+  }) as net.LookupFunction;
 }
 
 function stripBrackets(host: string): string {
@@ -61,14 +99,24 @@ function handleConnect(
 
   const { host, port } = splitAuthority(req.url || "");
 
-  resolvePinnedAddress(host)
-    .then((ip) => {
-      const serverSocket = net.connect(port, ip, () => {
-        clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        if (head && head.length) serverSocket.write(head);
-        serverSocket.pipe(clientSocket);
-        clientSocket.pipe(serverSocket);
-      });
+  resolvePinnedLookup(host)
+    .then((lookup) => {
+      const serverSocket = net.connect(
+        {
+          host,
+          port,
+          lookup,
+          autoSelectFamily: true,
+          autoSelectFamilyAttemptTimeout: ATTEMPT_TIMEOUT_MS,
+        },
+        () => {
+          serverSocket.setTimeout(IDLE_TIMEOUT_MS);
+          clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          if (head && head.length) serverSocket.write(head);
+          serverSocket.pipe(clientSocket);
+          clientSocket.pipe(serverSocket);
+        }
+      );
 
       serverSocket.setTimeout(CONNECT_TIMEOUT_MS, () => serverSocket.destroy());
       serverSocket.on("error", () => clientSocket.destroy());
@@ -81,7 +129,25 @@ function handleConnect(
     });
 }
 
+function headersForSite(req: http.IncomingMessage, host: string) {
+  const headers: http.OutgoingHttpHeaders = { ...req.headers };
+  const named = String(req.headers.connection ?? "")
+    .toLowerCase()
+    .split(",")
+    .map((name) => name.trim());
+
+  for (const name of HOP_BY_HOP_HEADERS.concat(named)) delete headers[name];
+
+  // Preserve the original Host so virtual-hosted servers respond correctly
+  // even though we connect by IP.
+  headers.host = host;
+  return headers;
+}
+
 // Plain HTTP forward-proxy requests arrive in absolute form ("GET http://...").
+// When the site isn't allowed or can't be reached, the connection is closed
+// without an answer, so the browser fails the request the way it would
+// without a proxy, rather than showing (and archiving) a blank error page.
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   let target: URL;
   try {
@@ -96,35 +162,41 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     return;
   }
 
-  resolvePinnedAddress(stripBrackets(target.hostname))
-    .then((ip) => {
-      const proxyReq = http.request(
-        {
-          host: ip,
-          port: Number(target.port) || 80,
-          method: req.method,
-          path: target.pathname + target.search,
-          // Preserve the original Host so virtual-hosted servers respond
-          // correctly even though we connect by IP.
-          headers: { ...req.headers, host: target.host },
-          timeout: CONNECT_TIMEOUT_MS,
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-          proxyRes.pipe(res);
-        }
-      );
+  const hostname = stripBrackets(target.hostname);
 
-      proxyReq.on("error", () => {
-        if (!res.headersSent) res.writeHead(502);
-        res.end();
+  resolvePinnedLookup(hostname)
+    .then((lookup) => {
+      // http passes the socket options it doesn't use on to net.connect,
+      // though its types don't list them
+      const options: http.RequestOptions &
+        Pick<net.TcpNetConnectOpts, "autoSelectFamilyAttemptTimeout"> = {
+        host: hostname,
+        lookup,
+        autoSelectFamilyAttemptTimeout: ATTEMPT_TIMEOUT_MS,
+        port: Number(target.port) || 80,
+        method: req.method,
+        path: target.pathname + target.search,
+        headers: headersForSite(req, target.host),
+        timeout: IDLE_TIMEOUT_MS,
+      };
+
+      const proxyReq = http.request(options, (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        // An answer cut off on one side is cut off on the other
+        pipeline(proxyRes, res, () => {});
+      });
+
+      proxyReq.on("timeout", () => proxyReq.destroy());
+      proxyReq.on("error", () => res.destroy());
+
+      // The browser gave up before the answer came through
+      res.on("close", () => {
+        if (!res.writableFinished) proxyReq.destroy();
       });
 
       req.pipe(proxyReq);
     })
-    .catch(() => {
-      res.writeHead(403).end();
-    });
+    .catch(() => res.destroy());
 }
 
 /**

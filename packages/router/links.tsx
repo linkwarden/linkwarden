@@ -19,7 +19,7 @@ import {
   PostLinkSchemaType,
 } from "@linkwarden/lib/schemaValidation";
 import getFormatFromContentType from "@linkwarden/lib/getFormatFromContentType";
-import getLinkTypeFromFormat from "@linkwarden/lib/getLinkTypeFromFormat";
+import { uploadFileForm } from "@linkwarden/lib/uploadFileForm";
 import {
   anyPreservationPending,
   isPreservationPending,
@@ -1070,38 +1070,27 @@ const useUploadFile = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ link, file }: any) => {
-      let format = getFormatFromContentType(file?.type);
-      let linkType = getLinkTypeFromFormat(format);
+    mutationFn: async ({
+      link,
+      file,
+    }: {
+      link: PostLinkSchemaType;
+      file: File;
+    }) => {
+      // The Link is only created once its file is accepted
+      const { path, body } = await uploadFileForm(link, file);
 
-      const response = await fetch("/api/v1/links", {
-        body: JSON.stringify({
-          ...link,
-          type: linkType,
-          name: link.name ? link.name : file.name,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-      });
+      const response = await fetch(path, { body, method: "POST" });
 
-      const data = await response.json();
+      // A proxy in front of the server can turn a large upload down with a
+      // page of its own
+      const data = await response.json().catch(() => null);
 
-      if (!response.ok) throw new Error(data.response);
-
-      if (response.ok) {
-        const formBody = new FormData();
-        file && formBody.append("file", file);
-
-        await fetch(
-          `/api/v1/archives/${(data as any).response.id}?format=${format}`,
-          {
-            body: formBody,
-            method: "POST",
-          }
+      if (!response.ok)
+        throw new Error(
+          data?.response ||
+            `Sorry, we couldn't process your file (${response.status}).`
         );
-      }
 
       return data.response;
     },

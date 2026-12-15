@@ -73,11 +73,13 @@ export default function UploadFileModal({ onClose }: Props) {
     }
   }, [router, collections]);
 
-  const submit = async () => {
+  const submit = () => {
     if (!submitLoader && file) {
       setSubmitLoader(true);
       const load = toast.loading(t("creating"));
-      await uploadFile.mutateAsync(
+      // A refused file is shown in a toast and keeps the modal open, so
+      // mutate is used to not leave its error unhandled
+      uploadFile.mutate(
         { link, file },
         {
           onSettled: (data, error) => {
@@ -109,7 +111,7 @@ export default function UploadFileModal({ onClose }: Props) {
           <label className="h-10 cursor-pointer w-full border border-neutral-content bg-base-200 hover:bg-base-300 duration-150 rounded-md px-2 flex justify-between items-center">
             <input
               type="file"
-              accept=".pdf,.png,.jpg,.jpeg"
+              accept=".pdf,.png,.jpg,.jpeg,.html,.htm"
               className="cursor-pointer custom-file-input w-full"
               onChange={(e) => e.target.files && setFile(e.target.files[0])}
             />
