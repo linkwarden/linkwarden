@@ -1,6 +1,7 @@
 import { prisma } from "@linkwarden/prisma";
 import { createFolder } from "@linkwarden/filesystem";
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
+import { COLLECTION_ORDER_STEP } from "@linkwarden/lib/linkOrder";
 
 // https://github.com/karakeep-app/karakeep/blob/main/packages/shared/import-export/exporters.ts
 type KarakeepBookmark = {
@@ -127,6 +128,10 @@ export default async function importFromKarakeep(
 
         let fallbackCollectionId: number | undefined;
 
+        // The collections were just created, so their links can be numbered
+        // as they are read instead of asking the database for the top.
+        const collectionOrders = new Map<number, number>();
+
         for (const link of backup) {
           const url = link.content?.type === "link" ? link.content.url : "";
 
@@ -159,6 +164,9 @@ export default async function importFromKarakeep(
               importDate: link.createdAt
                 ? new Date(link.createdAt * 1000)
                 : null,
+              collectionOrder:
+                (collectionOrders.get(collectionId) ?? 0) +
+                COLLECTION_ORDER_STEP,
               collection: {
                 connect: {
                   id: collectionId,
@@ -191,6 +199,10 @@ export default async function importFromKarakeep(
                 : undefined,
             },
           });
+          collectionOrders.set(
+            collectionId,
+            (collectionOrders.get(collectionId) ?? 0) + COLLECTION_ORDER_STEP
+          );
         }
       },
       { timeout: 30000 }
