@@ -8,6 +8,7 @@ import importFromWallabag from "@/lib/api/controllers/migration/importFromWallab
 import importFromOmnivore from "@/lib/api/controllers/migration/importFromOmnivore";
 import importFromPocket from "@/lib/api/controllers/migration/importFromPocket";
 import importFromKarakeep from "@/lib/api/controllers/migration/importFromKarakeep";
+import captureEvent from "@/lib/api/captureEvent";
 
 export const config = {
   api: {
@@ -100,6 +101,14 @@ export default async function users(req: NextApiRequest, res: NextApiResponse) {
       data = await importFromPocket(user.id, request.data);
     else if (request.format === MigrationFormat.karakeep)
       data = await importFromKarakeep(user.id, request.data);
+
+    if (data?.status === 200)
+      captureEvent({
+        req,
+        user,
+        event: "bookmarks_imported",
+        properties: { format: MigrationFormat[request.format] },
+      });
 
     if (data) return res.status(data.status).json({ response: data.response });
   }

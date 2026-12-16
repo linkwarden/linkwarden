@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import {
-  Dimensions,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import ActionSheet, { SheetManager } from "react-native-actions-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSideInsets } from "@/lib/sideInsets";
 import { useColorScheme } from "nativewind";
 import { Button } from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -24,6 +25,8 @@ export default function LoginSheet() {
   const { auth, signIn, instanceInfo, fetchInstanceInfo } = useAuthStore();
   const { colorScheme } = useColorScheme();
   const insets = useSafeAreaInsets();
+  const sideInsets = useSideInsets();
+  const { height } = useWindowDimensions();
   const theme = rawTheme[colorScheme as ThemeName];
   const [method, setMethod] = useState<"password" | "token">("password");
   const [isLoading, setIsLoading] = useState(false);
@@ -93,6 +96,7 @@ export default function LoginSheet() {
       }}
       containerStyle={{
         backgroundColor: theme["base-100"],
+        ...sideInsets,
       }}
       safeAreaInsets={insets}
     >
@@ -107,13 +111,14 @@ export default function LoginSheet() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         style={{
-          maxHeight: Dimensions.get("window").height * 0.78,
+          maxHeight: height * 0.78,
         }}
         contentContainerClassName="px-8 pb-5 flex-col gap-4"
       >
         {method === "password" ? (
           <>
             <Input
+              testID="login-username"
               className="w-full text-xl p-3 leading-tight h-12"
               textAlignVertical="center"
               placeholder="Email or Username"
@@ -122,6 +127,7 @@ export default function LoginSheet() {
               onChangeText={(text) => setForm({ ...form, user: text })}
             />
             <Input
+              testID="login-password"
               className="w-full text-xl p-3 leading-tight h-12"
               textAlignVertical="center"
               placeholder="Password"
@@ -168,6 +174,7 @@ export default function LoginSheet() {
         </View>
 
         <Button
+          testID="login-submit"
           variant="accent"
           size="lg"
           isLoading={isLoading}

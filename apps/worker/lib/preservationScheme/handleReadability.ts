@@ -1,9 +1,10 @@
 import { Readability } from "@mozilla/readability";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 import DOMPurify from "dompurify";
 import { prisma } from "@linkwarden/prisma";
 import { createFile } from "@linkwarden/filesystem";
 import { Link } from "@linkwarden/prisma/client";
+import { shortenText } from "@linkwarden/lib/shortenText";
 
 const handleReadability = async (
   content: string,
@@ -15,13 +16,18 @@ const handleReadability = async (
   const window = new JSDOM("").window;
   const purify = DOMPurify(window);
   const cleanedUpContent = purify.sanitize(content);
-  const dom = new JSDOM(cleanedUpContent, { url: link.url || "" });
+  const dom = new JSDOM(cleanedUpContent, {
+    url: link.url || "",
+    virtualConsole: new VirtualConsole(),
+  });
 
   const article = new Readability(dom.window.document).parse();
-  const articleText = article?.textContent
-    ?.replace(/ +(?= )/g, "") // strip out multiple spaces
-    .replace(/(\r\n|\n|\r)/gm, " ") // strip out line breaks
-    .slice(0, TEXT_CONTENT_LIMIT ? TEXT_CONTENT_LIMIT : undefined); // limit characters if TEXT_CONTENT_LIMIT is defined
+  const articleText = shortenText(
+    article?.textContent
+      ?.replace(/ +(?= )/g, "") // strip out multiple spaces
+      .replace(/(\r\n|\n|\r)/gm, " "), // strip out line breaks
+    TEXT_CONTENT_LIMIT || Infinity // limit characters if TEXT_CONTENT_LIMIT is defined
+  );
 
   if (articleText && articleText !== "") {
     const collectionId = (

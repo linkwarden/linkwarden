@@ -7,6 +7,7 @@ import verifyToken from "@/lib/api/verifyToken";
 import verifyUser from "@/lib/api/verifyUser";
 import getPermission from "@/lib/api/getPermission";
 import resolveAccessibleArchive from "@/lib/api/archives/resolveAccessibleArchive";
+import archiveContentType from "@/lib/api/archives/archiveContentType";
 import { prisma } from "@linkwarden/prisma";
 import { UsersAndCollections } from "@linkwarden/prisma/client";
 import { UploadFileSchema } from "@linkwarden/lib/schemaValidation";
@@ -25,16 +26,18 @@ export const config = {
 /** Helper Functions   */
 /** ------------------ */
 
-// Check whether user can create in the given collection
-function userHasCreatePermission(
+function userCanUploadToLink(
   collectionPermissions: any,
-  userId: number
+  userId: number,
+  linkCreatedById: number | null | undefined
 ): boolean {
   if (!collectionPermissions) return false;
-  const memberHasAccess = collectionPermissions.members.some(
-    (e: UsersAndCollections) => e.userId === userId && e.canCreate
+  if (collectionPermissions.ownerId === userId) return true;
+  const member = collectionPermissions.members.find(
+    (e: UsersAndCollections) => e.userId === userId
   );
-  return collectionPermissions.ownerId === userId || Boolean(memberHasAccess);
+  if (!member) return false;
+  return member.canUpdate || (member.canCreate && linkCreatedById === userId);
 }
 
 // Ensure user does not exceed maximum link limit
@@ -121,7 +124,7 @@ async function handleGet(req: NextApiRequest, res: NextApiResponse) {
   const { filePath } = resolvedArchive.response;
   const { file, contentType, status } = await readFile(filePath);
   res
-    .setHeader("Content-Type", contentType)
+    .setHeader("Content-Type", archiveContentType(contentType, file))
     .setHeader("Cache-Control", "private, max-age=31536000, immutable")
     .setHeader("X-Content-Type-Options", "nosniff")
     .status(status as number);
@@ -162,18 +165,19 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
     userId: user.id,
     linkId,
   });
-  if (
-    !userHasCreatePermission(collectionPermissions, user.id) ||
-    !collectionPermissions
-  ) {
-    return res.status(400).json({ response: "Collection is not accessible." });
-  }
 
   const link = await prisma.link.findUnique({
     where: {
       id: linkId,
     },
   });
+
+  if (
+    !userCanUploadToLink(collectionPermissions, user.id, link?.createdById) ||
+    !collectionPermissions
+  ) {
+    return res.status(400).json({ response: "Collection is not accessible." });
+  }
 
   if (!link) {
     return res.status(400).json({ response: "Link not found." });
@@ -257,6 +261,11 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const isImage = mimetype?.includes("image");
       const isHTML = mimetype === "text/html";
 
+      // An HTML file uploaded as its own Link is kept as a file, like a PDF:
+      // there's no page to take a preview of
+      const isUploadedHTML =
+        isHTML && !isPreview && !link.url && link.type === "monolith";
+
       if (isImage) {
         const collectionId = collectionPermissions.id;
         createFolder({ filePath: `archives/preview/${collectionId}` });
@@ -275,7 +284,10 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const updateLink = await prisma.link.update({
         where: { id: linkId },
         data: {
-          preview: isPDF ? "unavailable" : undefined,
+          preview:
+            isPDF || (isUploadedHTML && !link.preview)
+              ? "unavailable"
+              : undefined,
           image:
             isImage && !isPreview
               ? `archives/${collectionPermissions.id}/${linkId + suffix}`

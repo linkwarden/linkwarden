@@ -6,6 +6,7 @@ import {
   PRESERVED_FORMAT_SCOPE,
 } from "@/lib/api/preserved/createPreservedFormatUrl";
 import { ArchivedFormat } from "@linkwarden/types/global";
+import archiveContentType from "@/lib/api/archives/archiveContentType";
 
 const getSingleValue = (value?: string | string[]) => {
   if (Array.isArray(value)) return value[0];
@@ -148,10 +149,7 @@ export default async function handler(
     const isDownload = getSingleValue(req.query.download) === "1";
 
     res
-      .setHeader(
-        "Content-Type",
-        contentType === "text/html" ? "text/html; charset=utf-8" : contentType
-      )
+      .setHeader("Content-Type", archiveContentType(contentType, file))
       .setHeader("Cache-Control", "private, no-store")
       .setHeader("X-Robots-Tag", "noindex, nofollow")
       .setHeader("X-Content-Type-Options", "nosniff");

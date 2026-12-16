@@ -3,7 +3,6 @@ import getPublicCollectionData from "@/lib/client/getPublicCollectionData";
 import {
   AccountSettings,
   CollectionIncludingMembersAndLinkCount,
-  Sort,
   ViewMode,
 } from "@linkwarden/types/global";
 import { useRouter } from "next/router";
@@ -31,6 +30,8 @@ import {
 } from "@/components/ui/tooltip";
 import useTheme from "@/hooks/useTheme";
 import { Separator } from "@/components/ui/separator";
+import useLinkSort from "@/hooks/useLinkSort";
+import tagSearch from "@/lib/client/tagSearch";
 
 export default function PublicCollections() {
   const { t } = useTranslation();
@@ -49,24 +50,20 @@ export default function PublicCollections() {
         "/public/collections/" +
           router.query.id +
           "?q=" +
-          encodeURIComponent(tag || "")
+          encodeURIComponent(tagSearch(tag))
       );
     } else {
       return router.push("/public/collections/" + router.query.id);
     }
   };
 
-  const [sortBy, setSortBy] = useState<Sort>(
-    Number(localStorage.getItem("sortBy")) ?? Sort.DateNewestFirst
-  );
+  const [sortBy, setSortBy] = useLinkSort();
 
   const { data: tags } = usePublicTags();
 
   const { links, data } = usePublicLinks({
     sort: sortBy,
-    searchQueryString: router.query.q
-      ? decodeURIComponent(router.query.q as string)
-      : undefined,
+    searchQueryString: router.query.q ? (router.query.q as string) : undefined,
   });
   const [collection, setCollection] =
     useState<CollectionIncludingMembersAndLinkCount>();
@@ -273,7 +270,7 @@ export default function PublicCollections() {
                   .filter((item, pos, self) => self.indexOf(item) === pos)
                   .sort((a, b) => a.localeCompare(b))
                   .map((e, i) => {
-                    const active = router.query.q === e;
+                    const active = router.query.q === tagSearch(e);
                     return (
                       <button
                         className="max-w-full"

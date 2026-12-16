@@ -1,42 +1,119 @@
 name: Manage i18n pull requests
 
+# Keeps Crowdin's pull request (the i18n branch into dev) as a single commit by
+# LinkwardenBot, and reports the "i18n squashed" check that dev requires.
+#
+# Other pull requests pass the check right away. Crowdin's passes only once
+# the branch is one LinkwardenBot commit. If Crowdin's commits ever skip CI
+# again (crowdin.yml turns off its "[ci skip]" default), this doesn't run on
+# its own and the pull request stays blocked until it's run by hand from the
+# Actions tab.
+#
+# There's deliberately no concurrency group: group names are shared across the
+# repository, so a fork's pull request could use the same name to cancel these
+# runs. Each run checks instead whether it's still for the latest push.
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    # edited covers a pull request whose base branch is changed to dev.
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  workflow_dispatch:
 
 permissions:
   contents: write
-  pull-requests: write
+  statuses: write
+  pull-requests: read
 
 jobs:
-  rewrite-author:
-    if: github.event.pull_request.head.ref == 'i18n'
+  squash:
+    name: i18n squashed
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check whether this is Crowdin's pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.event.pull_request.head.ref }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:i18n&base=dev&state=open" --jq length)
+            if [ "$open" = 0 ]; then
+              echo "No open i18n pull request, nothing to do."
+              exit 0
+            fi
+          elif [ "$HEAD" = "$GITHUB_REPOSITORY:i18n" ] && [ "$BASE" != dev ]; then
+            # Its head is the same commit as Crowdin's pull request, so a
+            # passing check here would also pass that one.
+            echo "Crowdin's i18n branch should only go into dev."
+            exit 1
+          elif [ "$HEAD" != "$GITHUB_REPOSITORY:i18n" ]; then
+            echo "Not Crowdin's pull request, nothing to check."
+            exit 0
+          fi
+          echo "i18n=true" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for Crowdin to finish pushing
+        if: steps.pr.outputs.i18n == 'true' && github.event_name == 'pull_request'
+        run: sleep 60
+
       - name: Checkout i18n branch
+        if: steps.pr.outputs.i18n == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
+          ref: i18n
           fetch-depth: 0
 
-      - name: Skip if already rewritten
+      - name: Squash into one LinkwardenBot commit
+        id: squash
+        if: steps.pr.outputs.i18n == 'true'
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$(git show -s --format='%an')" = 'LinkwardenBot' ]; then
-            echo "Already rewritten – skipping."
+          bot='LinkwardenBot <bot@linkwarden.app>'
+          head=$(git rev-parse HEAD)
+
+          # Crowdin pushes one commit per language within about half a minute,
+          # and each push starts a run. Only the run for the last one squashes.
+          if [ -n "$EVENT_SHA" ] && [ "$head" != "$EVENT_SHA" ]; then
+            echo "i18n has changed since this run started, the run for the newer push handles it."
             exit 0
           fi
 
-      - name: Configure bot identity
-        run: |
-          git config user.name  "LinkwardenBot"
-          git config user.email "bot@linkwarden.app"
+          base=$(git merge-base origin/dev HEAD)
+          count=$(git rev-list --count "$base..HEAD")
 
-      - name: Amend just the PR commits
+          if [ "$count" = 0 ]; then
+            echo "Nothing on i18n that isn't on dev."
+          elif [ "$count" = 1 ] &&
+            [ "$(git show -s --format='%an <%ae>' HEAD)" = "$bot" ]; then
+            echo "Already a single LinkwardenBot commit."
+          else
+            # The body lists every line of the squashed commit messages once,
+            # including the list from an earlier squash, without any skip-CI
+            # markers.
+            languages=$(git log --format=%B "$base..HEAD" | sed -E \
+              -e 's/ *\[(skip ci|ci skip|no ci|skip actions|actions skip)\]//g' \
+              -e '/^ *$/d' -e '/^New Crowdin updates$/d' | sort -u)
+
+            git config user.name LinkwardenBot
+            git config user.email bot@linkwarden.app
+            git reset --soft "$base"
+            # --allow-empty: commits that undo each other still become one
+            # commit instead of failing here.
+            git commit --allow-empty -m "New Crowdin updates" -m "$languages"
+            git push --force-with-lease="i18n:$head" origin HEAD:i18n
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # A push made with the workflow's token starts no workflows, so the
+      # squashed commit gets its check from here. CI ran on Crowdin's last push.
+      - name: Pass the check on the squashed commit
+        if: steps.squash.outputs.sha != ''
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.squash.outputs.sha }}
         run: |
-          git rebase --committer-date-is-author-date --exec 'git commit --amend --no-edit --allow-empty --author="LinkwardenBot <bot@linkwarden.app>"' "$BASE_SHA"
-
-      - name: Push rewritten history
-        run: git push --force-with-lease origin HEAD:i18n
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -f state=success -f context="i18n squashed" \
+            -f description="One commit by LinkwardenBot" > /dev/null

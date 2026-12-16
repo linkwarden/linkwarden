@@ -14,8 +14,10 @@ import getPublicUserData from "@/lib/client/getPublicUserData";
 import { useTranslation } from "next-i18next";
 import { BeatLoader } from "react-spinners";
 import { useUser } from "@linkwarden/router/user";
+import { handleLinkAnchorClick } from "@/lib/client/openLink";
 import { useUpdateLink, useUpdateFile } from "@linkwarden/router/links";
 import LinkIcon from "./LinkViews/LinkComponents/LinkIcon";
+import LinkPlaceholder from "./LinkViews/LinkComponents/LinkPlaceholder";
 import CopyButton from "./CopyButton";
 import { useRouter } from "next/router";
 import Icon from "./Icon";
@@ -46,6 +48,7 @@ type Props = {
   mode?: "view" | "edit";
   setMode?: Function;
   onUpdateArchive?: () => void;
+  onOpenScriptLink: (url: string) => void;
 };
 
 export default function LinkDetails({
@@ -55,6 +58,7 @@ export default function LinkDetails({
   mode = "view",
   setMode,
   onUpdateArchive,
+  onOpenScriptLink,
 }: Props) {
   const [link, setLink] =
     useState<LinkIncludingShortenedCollectionAndTags>(activeLink);
@@ -171,7 +175,7 @@ export default function LinkDetails({
               unoptimized
             />
           ) : link.preview === "unavailable" ? (
-            <div className="bg-gray-50 duration-100 h-40"></div>
+            <LinkPlaceholder link={link} className="duration-100 h-40" blur />
           ) : (
             <div className="h-40 skeleton rounded-none"></div>
           )}
@@ -311,7 +315,14 @@ export default function LinkDetails({
 
               <div className="relative">
                 <div className="rounded-md p-2 bg-base-200 hide-scrollbar overflow-x-auto whitespace-nowrap flex justify-between items-center gap-2 pr-14">
-                  <Link href={link.url} title={link.url} target="_blank">
+                  <Link
+                    href={link.url}
+                    title={link.url}
+                    target="_blank"
+                    onClick={(e) =>
+                      handleLinkAnchorClick(e, link, user, onOpenScriptLink)
+                    }
+                  >
                     {link.url}
                   </Link>
                   <div className="absolute right-0 px-2 bg-base-200">

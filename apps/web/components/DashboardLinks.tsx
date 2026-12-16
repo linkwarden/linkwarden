@@ -19,6 +19,7 @@ import { useUser } from "@linkwarden/router/user";
 import { useRouter } from "next/router";
 import openLink from "@/lib/client/openLink";
 import LinkIcon from "./LinkViews/LinkComponents/LinkIcon";
+import LinkPlaceholder from "./LinkViews/LinkComponents/LinkPlaceholder";
 import LinkFormats from "./LinkViews/LinkComponents/LinkFormats";
 import LinkTypeBadge from "./LinkViews/LinkComponents/LinkTypeBadge";
 import LinkPin from "./LinkViews/LinkComponents/LinkPin";
@@ -142,6 +143,8 @@ export function Card({ link, editMode, dashboardType }: Props) {
 
   const [linkModal, setLinkModal] = useState(false);
 
+  const [scriptWarningUrl, setScriptWarningUrl] = useState<string | null>(null);
+
   return (
     <div
       ref={setNodeRef}
@@ -156,7 +159,14 @@ export function Card({ link, editMode, dashboardType }: Props) {
         <div
           className="rounded-xl cursor-pointer h-full w-full flex flex-col justify-between"
           onClick={() =>
-            !editMode && openLink(link, user, () => setLinkModal(true))
+            !editMode &&
+            openLink(
+              link,
+              user,
+              () => setLinkModal(true),
+              setScriptWarningUrl,
+              isPublicRoute
+            )
           }
           {...listeners}
           {...attributes}
@@ -180,7 +190,11 @@ export function Card({ link, editMode, dashboardType }: Props) {
                     unoptimized
                   />
                 ) : link.preview === "unavailable" ? (
-                  <div className={`bg-gray-50 h-40 bg-opacity-80`}></div>
+                  <LinkPlaceholder
+                    link={link}
+                    className="h-40"
+                    blur={show.icon}
+                  />
                 ) : (
                   <div
                     className={`h-40 bg-opacity-80 skeleton rounded-none`}
@@ -211,7 +225,12 @@ export function Card({ link, editMode, dashboardType }: Props) {
                 </p>
               )}
 
-              {show.link && <LinkTypeBadge link={link} />}
+              {show.link && (
+                <LinkTypeBadge
+                  link={link}
+                  onOpenScriptLink={setScriptWarningUrl}
+                />
+              )}
             </div>
 
             {(show.collection || show.date) && (
@@ -242,6 +261,8 @@ export function Card({ link, editMode, dashboardType }: Props) {
           t={t}
           linkModal={linkModal}
           setLinkModal={(e) => setLinkModal(e)}
+          scriptWarningUrl={scriptWarningUrl}
+          setScriptWarningUrl={(url) => setScriptWarningUrl(url)}
           className="absolute top-3 right-3 group-hover:opacity-100 group-focus-within:opacity-100 opacity-0 duration-100 text-neutral z-20"
         />
         {!isPublicRoute && <LinkPin link={link} />}

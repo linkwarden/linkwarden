@@ -11,6 +11,7 @@ const getOriginalFormat = (
     return link.image?.endsWith("png")
       ? ArchivedFormat.png
       : ArchivedFormat.jpeg;
+  else if (link.type === "monolith") return ArchivedFormat.monolith;
   else return null;
 };
 
