@@ -318,11 +318,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
       it("an account the old limit held back signs in right away", async () => {
         const user = await createUser("old-limit");
-        // What 40 wrong passwords left in the columns Linkwarden 2.17 added
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { passwordRetries: 40, passwordRetryAt: new Date() },
-        });
+        // What 40 wrong passwords left in the columns Linkwarden 2.17 added (Prisma ignores them now)
+        await prisma.$executeRaw`
+          UPDATE "User"
+          SET "passwordRetries" = 40,
+              "passwordRetryAt" = ${new Date().toISOString()}::timestamp(3)
+          WHERE "id" = ${user.id}
+        `;
 
         expect((await apiLogin(user.username!, PASSWORD)).status).toBe(200);
         expect(webLoginError(await webLogin(user.username!, PASSWORD))).toBe(

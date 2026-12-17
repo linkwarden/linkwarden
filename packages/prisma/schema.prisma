@@ -15,14 +15,13 @@ model Account {
   providerAccountId     String
   refresh_token         String?
   access_token          String?
-  expires_at            Int?
-  token_type            String?
   scope                 String?
   id_token              String?
-  session_state         String?
+  expires_at            Int?      @ignore
+  token_type            String?   @ignore
+  session_state         String?   @ignore
   accessTokenExpiresAt  DateTime?
   refreshTokenExpiresAt DateTime?
-  /// Better Auth requires this column; Linkwarden keeps passwords on User and never writes it
   password              String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @default(now()) @updatedAt
@@ -105,10 +104,8 @@ model User {
   shareUsageAnalytics     Boolean               @default(true)
   trialEndEmailSent       Boolean               @default(false)
   sessionVersion          Int                   @default(0)
-  /// Unused since sign-in attempts are limited per client address. Kept so a
-  /// rollback to 2.17 still finds them; drop in a later release.
-  passwordRetries         Int                   @default(0)
-  passwordRetryAt         DateTime?
+  passwordRetries         Int                   @default(0)     @ignore
+  passwordRetryAt         DateTime?                             @ignore
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @default(now()) @updatedAt
 }

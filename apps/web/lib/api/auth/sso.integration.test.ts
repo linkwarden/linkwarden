@@ -244,18 +244,22 @@ describe.skipIf(!process.env.DATABASE_URL)("SSO through Better Auth", () => {
     const sub = `sso-it-${crypto.randomUUID()}`;
     const user = await localUser(email, { password: null });
     // A row as NextAuth's Prisma adapter wrote it
-    await prisma.account.create({
+    const account = await prisma.account.create({
       data: {
         userId: user.id,
         type: "oauth",
         provider: "oidc",
         providerAccountId: sub,
         access_token: "old",
-        expires_at: 1700000000,
-        token_type: "bearer",
         scope: "openid email profile",
       },
     });
+    // Prisma ignores these columns now
+    await prisma.$executeRaw`
+      UPDATE "Account"
+      SET "expires_at" = 1700000000, "token_type" = 'bearer'
+      WHERE "id" = ${account.id}
+    `;
 
     const browser = createBrowser(server.origin);
     const result = await ssoSignIn(browser, {
