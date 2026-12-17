@@ -187,6 +187,7 @@
   "hide_cookies_and_ads_desc": "Clears cookie banners and hides ads before a page is preserved. Only applies to collections you own.",
   "link_settings": "Link Settings",
   "prevent_duplicate_links": "Prevent duplicate links",
+  "save_reading_progress": "Save reading progress (resume articles where you left off)",
   "clicking_on_links_should": "Clicking on Links should:",
   "open_original_content": "Open the original content",
   "open_pdf_if_available": "Open PDF, if available",
