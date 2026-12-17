@@ -58,3 +58,4 @@ prisma/dev.db
 service-account-file.json
 /.claude/*
 /.worktreeinclude
+/AGENTS.md
