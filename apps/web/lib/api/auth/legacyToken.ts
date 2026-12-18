@@ -41,8 +41,7 @@ export async function encodeLegacyToken({
   maxAge?: number;
   secret?: string;
 }) {
-  if (!secret)
-    throw new Error("The auth secret (BETTER_AUTH_SECRET) is not set.");
+  if (!secret) throw new Error("The auth secret (AUTH_SECRET) is not set.");
 
   const now = Math.floor(Date.now() / 1000);
 

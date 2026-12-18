@@ -184,9 +184,8 @@ async function createUser(data: Record<string, unknown> = {}) {
 
 const baseEnv = () => {
   vi.stubEnv("NEXTAUTH_SECRET", "edge-cases-secret-value");
-  vi.stubEnv("BETTER_AUTH_SECRET", "");
-  vi.stubEnv("BETTER_AUTH_URL", "");
   vi.stubEnv("AUTH_SECRET", "");
+  vi.stubEnv("AUTH_URL", "");
   vi.stubEnv("STRIPE_SECRET_KEY", "");
   vi.stubEnv("EMAIL_FROM", "");
   vi.stubEnv("EMAIL_SERVER", "");

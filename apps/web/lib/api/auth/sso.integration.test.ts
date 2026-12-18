@@ -147,8 +147,8 @@ describe.skipIf(!process.env.DATABASE_URL)("SSO through Better Auth", () => {
     await startProvider();
 
     vi.stubEnv("NEXTAUTH_SECRET", "sso-integration-test-secret");
-    vi.stubEnv("BETTER_AUTH_SECRET", "");
-    vi.stubEnv("BETTER_AUTH_URL", "");
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("AUTH_URL", "");
     vi.stubEnv("STRIPE_SECRET_KEY", "");
     vi.stubEnv("EMAIL_FROM", "");
     vi.stubEnv("EMAIL_SERVER", "");
@@ -466,8 +466,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       await startProvider();
 
       vi.stubEnv("NEXTAUTH_SECRET", "sso-integration-test-secret");
-      vi.stubEnv("BETTER_AUTH_SECRET", "");
-      vi.stubEnv("BETTER_AUTH_URL", "");
+      vi.stubEnv("AUTH_SECRET", "");
+      vi.stubEnv("AUTH_URL", "");
       vi.stubEnv("STRIPE_SECRET_KEY", "");
       vi.stubEnv("EMAIL_FROM", "");
       vi.stubEnv("EMAIL_SERVER", "");

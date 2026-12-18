@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe("SSO sign ups", () => {
   it("records a sign up under the account SSO created, with the request's app", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "sso-sign-up-analytics-test-secret");
+    vi.stubEnv("AUTH_SECRET", "sso-sign-up-analytics-test-secret");
 
     const { auth } = await import("@/lib/api/auth");
 

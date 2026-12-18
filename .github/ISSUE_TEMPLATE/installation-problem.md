@@ -19,7 +19,7 @@ Ex. Docker Compose, manual install, or another platform. Include the Linkwarden 
 What you ran, and where it fails.
 
 **Logs and error messages**
-Paste the relevant logs (for Docker, `docker compose logs`). Remove any passwords, secrets (like `BETTER_AUTH_SECRET` or `NEXTAUTH_SECRET`) or API keys before posting.
+Paste the relevant logs (for Docker, `docker compose logs`). Remove any passwords, secrets (like `AUTH_SECRET` or `NEXTAUTH_SECRET`) or API keys before posting.
 
 **Environment (please complete the following information):**
  - OS: [e.g. Ubuntu 24.04]

@@ -174,8 +174,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     beforeAll(async () => {
       // Read when the routes load
       vi.stubEnv("NEXTAUTH_SECRET", SECRET);
-      vi.stubEnv("BETTER_AUTH_SECRET", "");
-      vi.stubEnv("BETTER_AUTH_URL", "");
+      vi.stubEnv("AUTH_SECRET", "");
+      vi.stubEnv("AUTH_URL", "");
       vi.stubEnv("STRIPE_SECRET_KEY", "");
       vi.stubEnv("NEXT_PUBLIC_DEMO", "false");
       vi.stubEnv("EMAIL_FROM", "");

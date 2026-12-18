@@ -14,10 +14,9 @@ import {
 } from "./nextAuthTokenFixtures";
 
 const SECRET_ENVS = [
-  "BETTER_AUTH_SECRET",
-  "NEXTAUTH_SECRET",
   "AUTH_SECRET",
-  "BETTER_AUTH_URL",
+  "NEXTAUTH_SECRET",
+  "AUTH_URL",
   "NEXTAUTH_URL",
   "VERCEL",
 ];
@@ -51,8 +50,8 @@ describe("tokens next-auth made", () => {
     });
   });
 
-  it("still decodes them once BETTER_AUTH_SECRET is set to something else", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "a-brand-new-secret-for-better-auth");
+  it("still decodes them once AUTH_SECRET is set to something else", async () => {
+    vi.stubEnv("AUTH_SECRET", "a-brand-new-secret");
     vi.stubEnv("NEXTAUTH_SECRET", NEXTAUTH_FIXTURE_SECRET);
 
     expect(await decodeLegacyToken(nextAuthTokens.apiKey)).toMatchObject({
@@ -60,16 +59,8 @@ describe("tokens next-auth made", () => {
     });
   });
 
-  it("decodes them with AUTH_SECRET, which NextAuth also read", async () => {
+  it("decodes them when AUTH_SECRET took over the old value", async () => {
     vi.stubEnv("AUTH_SECRET", NEXTAUTH_FIXTURE_SECRET);
-
-    expect(await decodeLegacyToken(nextAuthTokens.apiKey)).toMatchObject({
-      id: 4242,
-    });
-  });
-
-  it("decodes them when BETTER_AUTH_SECRET took over the old value", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", NEXTAUTH_FIXTURE_SECRET);
 
     expect(await decodeLegacyToken(nextAuthTokens.apiKey)).toMatchObject({
       id: 4242,
@@ -103,7 +94,7 @@ describe("tokens next-auth made", () => {
 
 describe("encodeLegacyToken", () => {
   it("makes tokens next-auth's format decodes, with its own iat, exp and jti", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "secret-one");
+    vi.stubEnv("AUTH_SECRET", "secret-one");
 
     const before = Math.floor(Date.now() / 1000);
     const token = await encodeLegacyToken({
@@ -118,8 +109,8 @@ describe("encodeLegacyToken", () => {
     expect(decoded?.exp).toBe((decoded?.iat as number) + 60);
   });
 
-  it("uses BETTER_AUTH_SECRET over NEXTAUTH_SECRET", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "secret-one");
+  it("uses AUTH_SECRET over NEXTAUTH_SECRET", async () => {
+    vi.stubEnv("AUTH_SECRET", "secret-one");
     vi.stubEnv("NEXTAUTH_SECRET", "secret-two");
 
     const token = await encodeLegacyToken({ token: { id: 7 } });
@@ -127,7 +118,7 @@ describe("encodeLegacyToken", () => {
     vi.stubEnv("NEXTAUTH_SECRET", "");
     expect(await decodeLegacyToken(token)).toMatchObject({ id: 7 });
 
-    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    vi.stubEnv("AUTH_SECRET", "");
     vi.stubEnv("NEXTAUTH_SECRET", "secret-two");
     expect(await decodeLegacyToken(token)).toBeNull();
   });
@@ -137,7 +128,7 @@ describe("encodeLegacyToken", () => {
   });
 
   it("isn't fooled by a token signed with the right key but another algorithm", async () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "secret-one");
+    vi.stubEnv("AUTH_SECRET", "secret-one");
 
     const forged = await new EncryptJWT({ id: 1 })
       .setProtectedHeader({ alg: "dir", enc: "A128GCM" })

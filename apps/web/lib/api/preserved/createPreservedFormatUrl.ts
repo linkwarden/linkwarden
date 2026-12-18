@@ -24,7 +24,7 @@ const getPreservedTokenSecret = () => {
   const secret = getAuthSecret();
 
   if (!secret) {
-    throw new Error("BETTER_AUTH_SECRET is not configured.");
+    throw new Error("AUTH_SECRET is not configured.");
   }
 
   return secret;

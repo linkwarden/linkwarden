@@ -2,35 +2,27 @@ export const AUTH_BASE_PATH = "/api/v1/auth";
 
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
-// BETTER_AUTH_SECRET is the documented name, NEXTAUTH_SECRET and AUTH_SECRET
-// (which NextAuth also read) still work
+// AUTH_SECRET is the documented name, NEXTAUTH_SECRET from older setups still works
 export function getAuthSecret() {
-  return (
-    process.env.BETTER_AUTH_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    process.env.AUTH_SECRET ||
-    undefined
-  );
+  return process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || undefined;
 }
 
-// Tokens issued before BETTER_AUTH_SECRET was set were encrypted with one of the old names
+// Older tokens can be encrypted with either one, so reading tries both
 export function getLegacyAuthSecrets() {
   return Array.from(
     new Set(
-      [
-        process.env.BETTER_AUTH_SECRET,
-        process.env.NEXTAUTH_SECRET,
-        process.env.AUTH_SECRET,
-      ].filter((secret): secret is string => !!secret)
+      [process.env.AUTH_SECRET, process.env.NEXTAUTH_SECRET].filter(
+        (secret): secret is string => !!secret
+      )
     )
   );
 }
 
 function getConfiguredAuthUrl() {
-  return process.env.BETTER_AUTH_URL || process.env.NEXTAUTH_URL || undefined;
+  return process.env.AUTH_URL || process.env.NEXTAUTH_URL || undefined;
 }
 
-// NEXTAUTH_URL ended in /api/v1/auth while BETTER_AUTH_URL is just the
+// NEXTAUTH_URL ended in /api/v1/auth while AUTH_URL is just the
 // instance's address, so either one only decides the origin
 export function getAuthOrigin() {
   const url = getConfiguredAuthUrl();

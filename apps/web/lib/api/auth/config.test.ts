@@ -9,10 +9,9 @@ import {
 
 beforeEach(() => {
   for (const name of [
-    "BETTER_AUTH_SECRET",
-    "NEXTAUTH_SECRET",
     "AUTH_SECRET",
-    "BETTER_AUTH_URL",
+    "NEXTAUTH_SECRET",
+    "AUTH_URL",
     "NEXTAUTH_URL",
     "VERCEL",
     "DISABLE_AUTH_RATE_LIMIT",
@@ -25,25 +24,32 @@ afterEach(() => {
 });
 
 describe("the auth secret", () => {
-  it("prefers BETTER_AUTH_SECRET, then NEXTAUTH_SECRET, then AUTH_SECRET", () => {
+  it("prefers AUTH_SECRET, then NEXTAUTH_SECRET", () => {
     expect(getAuthSecret()).toBeUndefined();
 
-    vi.stubEnv("AUTH_SECRET", "c");
-    expect(getAuthSecret()).toBe("c");
+    vi.stubEnv("NEXTAUTH_SECRET", "old");
+    expect(getAuthSecret()).toBe("old");
 
-    vi.stubEnv("NEXTAUTH_SECRET", "b");
-    expect(getAuthSecret()).toBe("b");
+    vi.stubEnv("AUTH_SECRET", "new");
+    expect(getAuthSecret()).toBe("new");
+  });
 
-    vi.stubEnv("BETTER_AUTH_SECRET", "a");
-    expect(getAuthSecret()).toBe("a");
+  it("ignores the BETTER_AUTH_* names that never shipped", () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "unused");
+    vi.stubEnv("BETTER_AUTH_URL", "https://unused.example.test");
+
+    expect(getAuthSecret()).toBeUndefined();
+    expect(getLegacyAuthSecrets()).toEqual([]);
+    expect(getAuthOrigin()).toBeUndefined();
   });
 
   it("keeps every old secret for reading tokens, once each", () => {
-    vi.stubEnv("BETTER_AUTH_SECRET", "new");
+    vi.stubEnv("AUTH_SECRET", "new");
     vi.stubEnv("NEXTAUTH_SECRET", "old");
-    vi.stubEnv("AUTH_SECRET", "old");
-
     expect(getLegacyAuthSecrets()).toEqual(["new", "old"]);
+
+    vi.stubEnv("NEXTAUTH_SECRET", "new");
+    expect(getLegacyAuthSecrets()).toEqual(["new"]);
   });
 });
 
@@ -55,9 +61,9 @@ describe("the auth URL", () => {
     expect(shouldUseSecureCookies()).toBe(true);
   });
 
-  it("prefers BETTER_AUTH_URL", () => {
+  it("prefers AUTH_URL", () => {
     vi.stubEnv("NEXTAUTH_URL", "https://old.example.test/api/v1/auth");
-    vi.stubEnv("BETTER_AUTH_URL", "http://new.example.test:3000/");
+    vi.stubEnv("AUTH_URL", "http://new.example.test:3000/");
 
     expect(getAuthOrigin()).toBe("http://new.example.test:3000");
     expect(shouldUseSecureCookies()).toBe(false);

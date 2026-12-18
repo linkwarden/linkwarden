@@ -86,8 +86,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("DISABLE_AUTH_RATE_LIMIT", "");
       vi.stubEnv("NEXTAUTH_SECRET", "rate-limit-secret");
-      vi.stubEnv("BETTER_AUTH_SECRET", "");
-      vi.stubEnv("BETTER_AUTH_URL", "");
+      vi.stubEnv("AUTH_SECRET", "");
+      vi.stubEnv("AUTH_URL", "");
       vi.stubEnv("NEXT_PUBLIC_CREDENTIALS_ENABLED", "true");
       vi.stubEnv("STRIPE_SECRET_KEY", "");
       vi.stubEnv("EMAIL_FROM", "");

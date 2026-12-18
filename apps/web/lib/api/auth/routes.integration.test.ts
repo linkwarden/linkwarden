@@ -25,7 +25,7 @@ vi.mock("@linkwarden/lib/transporter", () => ({ default: { sendMail } }));
 vi.mock("@/lib/api/billing/updateSeats", () => ({ default: updateSeats }));
 
 const NEXTAUTH_SECRET = "routes-integration-nextauth-secret";
-const BETTER_AUTH_SECRET = "routes-integration-better-auth-secret";
+const AUTH_SECRET = "routes-integration-auth-secret";
 const PASSWORD = "Routes-passw0rd";
 
 let prisma: typeof import("@linkwarden/prisma").prisma;
@@ -94,8 +94,8 @@ describe.skipIf(!process.env.DATABASE_URL)("auth routes", () => {
   beforeAll(async () => {
     vi.stubEnv("NEXTAUTH_SECRET", NEXTAUTH_SECRET);
     // Set too, so links and tokens from before it was set have to keep working
-    vi.stubEnv("BETTER_AUTH_SECRET", BETTER_AUTH_SECRET);
-    vi.stubEnv("BETTER_AUTH_URL", "");
+    vi.stubEnv("AUTH_SECRET", AUTH_SECRET);
+    vi.stubEnv("AUTH_URL", "");
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_routes");
     vi.stubEnv("EMAIL_FROM", "linkwarden@routes.test");
     vi.stubEnv("EMAIL_SERVER", "smtp://127.0.0.1:1");
@@ -410,7 +410,7 @@ describe.skipIf(!process.env.DATABASE_URL)("auth routes", () => {
       await prisma.verificationToken.create({
         data: {
           identifier: member.email!,
-          token: legacyHash(token, BETTER_AUTH_SECRET),
+          token: legacyHash(token, AUTH_SECRET),
           expires: new Date(Date.now() - 1000),
         },
       });
@@ -440,7 +440,7 @@ describe.skipIf(!process.env.DATABASE_URL)("auth routes", () => {
       await prisma.verificationToken.create({
         data: {
           identifier: victim.email!,
-          token: legacyHash(token, BETTER_AUTH_SECRET),
+          token: legacyHash(token, AUTH_SECRET),
           expires: new Date(Date.now() + 10 * 60 * 1000),
         },
       });

@@ -194,7 +194,7 @@ export const invite = () =>
 
           let verificationToken = null;
 
-          // Links sent before BETTER_AUTH_SECRET replaced NEXTAUTH_SECRET were hashed with the old one
+          // Links sent before AUTH_SECRET replaced NEXTAUTH_SECRET were hashed with the old one
           for (const secret of getLegacyAuthSecrets()) {
             verificationToken = await prisma.verificationToken
               .delete({
