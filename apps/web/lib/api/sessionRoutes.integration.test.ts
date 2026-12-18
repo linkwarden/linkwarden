@@ -1,17 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
-import { decode, encode, JWT } from "next-auth/jwt";
+import {
+  Browser,
+  SESSION_COOKIE,
+  createBrowser,
+  startAuthServer,
+} from "./auth/authTestServer";
 
-// Signing out and changing the password through the real API routes, against
-// a real database (DATABASE_URL).
+// Signing in and out, and changing the password, through the real API routes
+// and Better Auth, against a real database (DATABASE_URL).
 
 vi.mock("next-i18next.config", () => ({
   i18n: { locales: ["en"] },
 }));
 
 const SECRET = "session-routes-integration-secret";
-const COOKIE = "next-auth.session-token";
+const LEGACY_COOKIE = "next-auth.session-token";
 const PASSWORD = "old-password-123";
 const NEW_PASSWORD = "new-password-456";
 
@@ -19,9 +24,10 @@ let prisma: typeof import("@linkwarden/prisma").prisma;
 let sessionRoute: typeof import("@/pages/api/v1/session").default;
 let userRoute: typeof import("@/pages/api/v1/users/[id]").default;
 let meRoute: typeof import("@/pages/api/v1/users/me").default;
-let authRoute: typeof import("@/pages/api/v1/auth/[...nextauth]").default;
 let createSession: typeof import("./controllers/session/createSession").default;
 let postToken: typeof import("./controllers/tokens/postToken").default;
+let encodeLegacyToken: typeof import("./auth/legacyToken").encodeLegacyToken;
+let server: Awaited<ReturnType<typeof startAuthServer>>;
 
 const createdUserIds: number[] = [];
 
@@ -74,46 +80,14 @@ const call = async (handler: any, request: Request = {}) => {
   return { ...state, setCookies };
 };
 
-const cookieValue = (setCookies: string[], name = COOKIE) =>
-  setCookies
-    .find((header) => header.startsWith(`${name}=`))
-    ?.split(";")[0]
-    .slice(name.length + 1);
-
 const bearer = (token: string): Request => ({
   headers: { authorization: `Bearer ${token}` },
 });
-const withCookie = (value: string): Request => ({
-  cookies: { [COOKIE]: value },
+
+const legacyCookie = (value: string): Request => ({
+  headers: { cookie: `${LEGACY_COOKIE}=${value}` },
+  cookies: { [LEGACY_COOKIE]: value },
 });
-
-// next-auth splits a session cookie over 3933 characters into
-// next-auth.session-token.0, .1, ... (see next-auth/core/lib/cookie)
-const chunked = (value: string) =>
-  Object.fromEntries(
-    (value.match(/.{1,3933}/g) as string[]).map((chunk, i) => [
-      `${COOKIE}.${i}`,
-      chunk,
-    ])
-  );
-
-// Applies Set-Cookie headers the way a browser does: Max-Age=0 deletes a
-// cookie, and one whose name and value are over 4096 bytes is ignored
-const applySetCookies = (jar: Record<string, string>, setCookies: string[]) => {
-  const next = { ...jar };
-
-  for (const header of setCookies) {
-    const [pair, ...attributes] = header.split("; ");
-    const name = pair.slice(0, pair.indexOf("="));
-    const value = pair.slice(pair.indexOf("=") + 1);
-
-    if (attributes.some((attribute) => /^max-age=0$/i.test(attribute)))
-      delete next[name];
-    else if (name.length + value.length <= 4096) next[name] = value;
-  }
-
-  return next;
-};
 
 const createUser = async ({ withPassword = true } = {}) => {
   const suffix = `${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -130,16 +104,28 @@ const createUser = async ({ withPassword = true } = {}) => {
   return user;
 };
 
-// The cookie next-auth gives a browser that signed in
-const webSession = (userId: number, sessionVersion = 0) =>
-  encode({
+// A browser that signed in on the login page
+const webSession = async (user: { username: string | null }) => {
+  const browser = createBrowser(server.origin);
+  const signedIn = await browser.request("/api/v1/auth/sign-in/credentials", {
+    json: { username: user.username, password: PASSWORD },
+  });
+
+  expect(signedIn.status).toBe(200);
+  expect(browser.jar.has(SESSION_COOKIE)).toBe(true);
+
+  return browser;
+};
+
+// The cookie NextAuth gave a browser that signed in before Better Auth
+const legacyWebSession = (userId: number, sessionVersion = 0) =>
+  encodeLegacyToken({
     token: {
       id: userId,
       sub: userId,
       sessionId: crypto.randomUUID(),
       sessionVersion,
-    } as JWT,
-    secret: SECRET,
+    },
   });
 
 const appSession = async (userId: number, name = "Phone") =>
@@ -158,6 +144,9 @@ const apiKey = async (userId: number) =>
 const isSignedIn = async (request: Request) =>
   (await call(meRoute, request)).status === 200;
 
+const browserIsSignedIn = (browser: Browser) =>
+  isSignedIn(browser.asNextRequest());
+
 const changePassword = (
   user: { id: number; username: string | null; email: string | null },
   request: Request,
@@ -175,32 +164,9 @@ const changePassword = (
     },
   });
 
-// What the browser sends to sign out: the session cookie plus a CSRF token
-const signOutOfWeb = (sessionCookie: string) => {
-  const csrfToken = crypto.randomBytes(32).toString("hex");
-  const hash = crypto
-    .createHash("sha256")
-    .update(`${csrfToken}${SECRET}`)
-    .digest("hex");
-
-  return call(authRoute, {
-    method: "POST",
-    query: { nextauth: ["signout"] },
-    headers: { host: "127.0.0.1:3000" },
-    cookies: {
-      [COOKIE]: sessionCookie,
-      "next-auth.csrf-token": `${csrfToken}|${hash}`,
-    },
-    body: { csrfToken, callbackUrl: "/", json: "true" },
-  });
-};
-
-const refreshWebSession = (sessionCookie: string) =>
-  call(authRoute, {
-    query: { nextauth: ["session"] },
-    headers: { host: "127.0.0.1:3000" },
-    cookies: { [COOKIE]: sessionCookie },
-  });
+// What a page load asks for
+const getSession = (browser: Browser) =>
+  browser.request("/api/v1/auth/get-session");
 
 describe.skipIf(!process.env.DATABASE_URL)(
   "session routes with a real database",
@@ -208,23 +174,29 @@ describe.skipIf(!process.env.DATABASE_URL)(
     beforeAll(async () => {
       // Read when the routes load
       vi.stubEnv("NEXTAUTH_SECRET", SECRET);
-      vi.stubEnv("NEXTAUTH_URL", "http://127.0.0.1:3000/api/v1/auth");
+      vi.stubEnv("AUTH_SECRET", "");
+      vi.stubEnv("AUTH_URL", "");
       vi.stubEnv("STRIPE_SECRET_KEY", "");
       vi.stubEnv("NEXT_PUBLIC_DEMO", "false");
       vi.stubEnv("EMAIL_FROM", "");
       vi.stubEnv("EMAIL_SERVER", "");
 
+      server = await startAuthServer();
+
       prisma = (await import("@linkwarden/prisma")).prisma;
       sessionRoute = (await import("@/pages/api/v1/session")).default;
       userRoute = (await import("@/pages/api/v1/users/[id]")).default;
       meRoute = (await import("@/pages/api/v1/users/me")).default;
-      authRoute = (await import("@/pages/api/v1/auth/[...nextauth]")).default;
       createSession = (await import("./controllers/session/createSession"))
         .default;
       postToken = (await import("./controllers/tokens/postToken")).default;
+      encodeLegacyToken = (await import("./auth/legacyToken"))
+        .encodeLegacyToken;
     });
 
     afterAll(async () => {
+      await server?.close();
+
       if (!prisma) return;
 
       await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
@@ -239,7 +211,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const phone = await appSession(user.id, "Phone");
         const tablet = await appSession(user.id, "Tablet");
         const key = await apiKey(user.id);
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
         const otherPhone = await appSession(otherUser.id);
 
         const signedOut = await call(sessionRoute, {
@@ -251,7 +223,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(await isSignedIn(bearer(phone))).toBe(false);
         expect(await isSignedIn(bearer(tablet))).toBe(true);
         expect(await isSignedIn(bearer(key))).toBe(true);
-        expect(await isSignedIn(withCookie(browser))).toBe(true);
+        expect(await browserIsSignedIn(browser)).toBe(true);
         expect(await isSignedIn(bearer(otherPhone))).toBe(true);
 
         const again = await call(sessionRoute, {
@@ -274,17 +246,34 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(await isSignedIn(bearer(key))).toBe(true);
       });
 
-      it("leaves a web session alone", async () => {
+      it("leaves a web session and the user's app sessions alone", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
+        const phone = await appSession(user.id);
 
         const signedOut = await call(sessionRoute, {
-          ...withCookie(browser),
+          ...browser.asNextRequest(),
           method: "DELETE",
         });
 
         expect(signedOut.status).toBe(404);
-        expect(await isSignedIn(withCookie(browser))).toBe(true);
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect(await isSignedIn(bearer(phone))).toBe(true);
+      });
+
+      it("leaves a NextAuth web session alone too", async () => {
+        const user = await createUser();
+        const browser = await legacyWebSession(user.id);
+        const phone = await appSession(user.id);
+
+        const signedOut = await call(sessionRoute, {
+          ...legacyCookie(browser),
+          method: "DELETE",
+        });
+
+        expect(signedOut.status).toBe(404);
+        expect(await isSignedIn(legacyCookie(browser))).toBe(true);
+        expect(await isSignedIn(bearer(phone))).toBe(true);
       });
 
       it("needs a session", async () => {
@@ -319,90 +308,121 @@ describe.skipIf(!process.env.DATABASE_URL)(
     });
 
     describe("PUT /api/v1/users/:id with a new password", () => {
-      it("gives the browser that changed it a new cookie and rejects copies of the old one", async () => {
+      it("keeps the browser that changed it signed in on a new session and signs out everything else", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
+        const otherBrowser = await webSession(user);
+        const nextAuthBrowser = await legacyWebSession(user.id);
+        const phone = await appSession(user.id);
+        const key = await apiKey(user.id);
+        // As someone who copied the browser's cookie would send it
+        const copied = browser.asNextRequest();
 
-        const changed = await changePassword(user, withCookie(browser));
+        const changed = await changePassword(user, browser.asNextRequest());
         expect(changed.status).toBe(200);
 
-        const replacement = cookieValue(changed.setCookies) as string;
-        expect(replacement).toBeTruthy();
+        const renewed = changed.setCookies.find((header) =>
+          header.startsWith(`${SESSION_COOKIE}=`)
+        );
+        expect(renewed).toBeDefined();
+        expect(renewed).not.toMatch(/max-age=0/i);
+        const value = renewed!.slice(
+          SESSION_COOKIE.length + 1,
+          renewed!.indexOf(";")
+        );
+        expect(value).not.toBe(browser.jar.get(SESSION_COOKIE));
+        browser.jar.set(SESSION_COOKIE, value);
 
-        const [before, after] = await Promise.all([
-          decode({ token: browser, secret: SECRET }),
-          decode({ token: replacement, secret: SECRET }),
-        ]);
-        expect(after?.sessionId).toBe(before?.sessionId);
-        expect(after?.sessionVersion).toBe(1);
-        expect(after?.id).toBe(user.id);
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect((await getSession(browser)).body?.user?.id).toBe(
+          String(user.id)
+        );
+        expect(await isSignedIn(copied)).toBe(false);
+        expect(await prisma.session.count({ where: { userId: user.id } })).toBe(
+          1
+        );
 
-        expect(await isSignedIn(withCookie(replacement))).toBe(true);
-        expect(await isSignedIn(withCookie(browser))).toBe(false);
-
-        // And the refreshed cookie keeps working through next-auth too
-        const refreshed = await refreshWebSession(replacement);
-        expect(refreshed.body?.user?.id).toBe(user.id);
+        expect(await browserIsSignedIn(otherBrowser)).toBe(false);
+        expect((await getSession(otherBrowser)).body).toBeNull();
+        expect(await isSignedIn(legacyCookie(nextAuthBrowser))).toBe(false);
+        expect(await isSignedIn(bearer(phone))).toBe(false);
+        expect(await isSignedIn(bearer(key))).toBe(false);
       });
 
-      // Azure AD puts the profile photo in the session as a data URL, which
-      // can make the cookie big enough for next-auth to split it
-      it("keeps a browser signed in when its session cookie is split into chunks", async () => {
+      it("signs the browser out when it can't move it to a new session", async () => {
         const user = await createUser();
-        const browser = await encode({
-          token: {
-            id: user.id,
-            sub: user.id,
-            picture: `data:image/jpeg;base64, ${"A".repeat(3000)}`,
-            sessionId: crypto.randomUUID(),
-            sessionVersion: 0,
-          } as JWT,
-          secret: SECRET,
-        });
-        const jar = chunked(browser);
-        expect(Object.keys(jar)).toHaveLength(2);
-        expect(await isSignedIn({ cookies: jar })).toBe(true);
+        const browser = await webSession(user);
+        const { auth } = await import("@/lib/api/auth");
+        const rotate = vi
+          .spyOn(auth.api, "rotateSession")
+          .mockRejectedValueOnce(new Error("The database went away"));
 
-        const changed = await changePassword(user, { cookies: jar });
+        try {
+          const changed = await changePassword(user, browser.asNextRequest());
+          expect(changed.status).toBe(200);
+          expect(changed.setCookies).toEqual([]);
+        } finally {
+          rotate.mockRestore();
+        }
+
+        expect(await browserIsSignedIn(browser)).toBe(false);
+        expect(await prisma.session.count({ where: { userId: user.id } })).toBe(
+          0
+        );
+      });
+
+      it("signs every web session out when it's changed from the app", async () => {
+        const user = await createUser();
+        const browser = await webSession(user);
+        const phone = await appSession(user.id);
+
+        const changed = await changePassword(user, bearer(phone));
         expect(changed.status).toBe(200);
 
-        const nextJar = applySetCookies(jar, changed.setCookies);
-        expect(await isSignedIn({ cookies: nextJar })).toBe(true);
+        expect(await browserIsSignedIn(browser)).toBe(false);
+        expect(await isSignedIn(bearer(phone))).toBe(false);
+        expect(await prisma.session.count({ where: { userId: user.id } })).toBe(
+          0
+        );
       });
 
       it("signs no one out when the old password is wrong", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
+        const nextAuthBrowser = await legacyWebSession(user.id);
         const phone = await appSession(user.id);
         const key = await apiKey(user.id);
 
         const changed = await changePassword(
           user,
-          withCookie(browser),
+          browser.asNextRequest(),
           "wrong-password-789"
         );
         expect(changed.status).toBe(400);
-        expect(cookieValue(changed.setCookies)).toBeUndefined();
+        expect(changed.setCookies).toEqual([]);
 
-        expect(await isSignedIn(withCookie(browser))).toBe(true);
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect(await isSignedIn(legacyCookie(nextAuthBrowser))).toBe(true);
         expect(await isSignedIn(bearer(phone))).toBe(true);
         expect(await isSignedIn(bearer(key))).toBe(true);
       });
 
-      it("leaves the cookie alone on a profile update", async () => {
+      it("leaves the sessions alone on a profile update", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
+        const otherBrowser = await webSession(user);
 
         const updated = await call(userRoute, {
-          ...withCookie(browser),
+          ...browser.asNextRequest(),
           method: "PUT",
           query: { id: String(user.id) },
           body: { username: user.username, email: user.email, name: "New" },
         });
 
         expect(updated.status).toBe(200);
-        expect(cookieValue(updated.setCookies)).toBeUndefined();
-        expect(await isSignedIn(withCookie(browser))).toBe(true);
+        expect(updated.setCookies).toEqual([]);
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect(await browserIsSignedIn(otherBrowser)).toBe(true);
       });
 
       it("keeps an SSO user's sessions when they create their first password", async () => {
@@ -415,11 +435,11 @@ describe.skipIf(!process.env.DATABASE_URL)(
             providerAccountId: `session_routes_${user.id}`,
           },
         });
-        const browser = await webSession(user.id);
+        const nextAuthBrowser = await legacyWebSession(user.id);
         const phone = await appSession(user.id);
 
         const created = await call(userRoute, {
-          ...withCookie(browser),
+          ...legacyCookie(nextAuthBrowser),
           method: "PUT",
           query: { id: String(user.id) },
           body: {
@@ -430,48 +450,47 @@ describe.skipIf(!process.env.DATABASE_URL)(
         });
         expect(created.status).toBe(200);
 
-        expect(await isSignedIn(withCookie(browser))).toBe(true);
+        expect(await isSignedIn(legacyCookie(nextAuthBrowser))).toBe(true);
         expect(await isSignedIn(bearer(phone))).toBe(true);
       });
     });
 
-    describe("web sessions through next-auth", () => {
+    describe("web sessions", () => {
       it("signs a browser out on its next page load once the password changed on another device", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
         const phone = await appSession(user.id);
 
-        expect((await refreshWebSession(browser)).body?.user?.id).toBe(user.id);
+        expect((await getSession(browser)).body?.user?.id).toBe(
+          String(user.id)
+        );
 
         const changed = await changePassword(user, bearer(phone));
         expect(changed.status).toBe(200);
 
-        const refreshed = await refreshWebSession(browser);
-        expect(refreshed.body?.user).toBeUndefined();
-        expect(cookieValue(refreshed.setCookies)).toBe("");
+        const afterwards = await getSession(browser);
+        expect(afterwards.body).toBeNull();
+        expect(await browserIsSignedIn(browser)).toBe(false);
       });
 
-      it("keeps a signed out session's ID, so copies of its cookie stop working", async () => {
+      it("signing out ends the session, so copies of its cookie stop working", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
-        const otherBrowser = await webSession(user.id);
+        const browser = await webSession(user);
+        const otherBrowser = await webSession(user);
         const phone = await appSession(user.id);
+        const copy = browser.asNextRequest();
 
-        // A refreshed copy has a new jti but the same session ID
-        const copy = cookieValue(
-          (await refreshWebSession(browser)).setCookies
-        ) as string;
+        const signedOut = await browser.request("/api/v1/auth/sign-out", {
+          json: {},
+        });
+        expect(signedOut.status).toBe(200);
+        expect(browser.jar.has(SESSION_COOKIE)).toBe(false);
 
-        const signedOut = await signOutOfWeb(browser);
-        expect(signedOut.body).toEqual({ url: expect.any(String) });
-        expect(cookieValue(signedOut.setCookies)).toBe("");
-
-        expect(await isSignedIn(withCookie(browser))).toBe(false);
-        expect(await isSignedIn(withCookie(copy))).toBe(false);
-        expect(await isSignedIn(withCookie(otherBrowser))).toBe(true);
+        expect(await isSignedIn(copy)).toBe(false);
+        expect(await browserIsSignedIn(otherBrowser)).toBe(true);
         expect(await isSignedIn(bearer(phone))).toBe(true);
 
-        // Not listed with the user's access tokens
+        // Web sessions aren't listed with the user's access tokens
         const tokens = await prisma.accessToken.findMany({
           where: { userId: user.id, revoked: false },
         });
@@ -480,13 +499,155 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
       it("still clears the cookie when the account is gone", async () => {
         const user = await createUser();
-        const browser = await webSession(user.id);
+        const browser = await webSession(user);
         await prisma.user.delete({ where: { id: user.id } });
 
-        const signedOut = await signOutOfWeb(browser);
+        const signedOut = await browser.request("/api/v1/auth/sign-out", {
+          json: {},
+        });
 
-        expect(signedOut.body).toEqual({ url: expect.any(String) });
-        expect(cookieValue(signedOut.setCookies)).toBe("");
+        expect(signedOut.status).toBe(200);
+        expect(browser.jar.has(SESSION_COOKIE)).toBe(false);
+      });
+
+      it("won't sign out from another site", async () => {
+        const user = await createUser();
+        const browser = await webSession(user);
+
+        const signedOut = await browser.request("/api/v1/auth/sign-out", {
+          json: {},
+          headers: { origin: "https://evil.example" },
+        });
+
+        expect(signedOut.status).toBe(403);
+        expect(await browserIsSignedIn(browser)).toBe(true);
+      });
+    });
+
+    describe("sessions from before Better Auth", () => {
+      it("swaps a NextAuth cookie for a Better Auth session on the next page load", async () => {
+        const user = await createUser();
+        const browser = createBrowser(server.origin);
+        const nextAuthCookie = await legacyWebSession(user.id);
+        browser.jar.set(LEGACY_COOKIE, nextAuthCookie);
+
+        expect(await browserIsSignedIn(browser)).toBe(true);
+
+        const pageLoad = await getSession(browser);
+        expect(pageLoad.body?.user?.id).toBe(String(user.id));
+        expect(browser.jar.has(LEGACY_COOKIE)).toBe(false);
+        expect(browser.jar.has(SESSION_COOKIE)).toBe(true);
+
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect((await getSession(browser)).body?.user?.id).toBe(
+          String(user.id)
+        );
+      });
+
+      it("swaps one split into chunks", async () => {
+        const user = await createUser();
+        const browser = createBrowser(server.origin);
+        const nextAuthCookie = await encodeLegacyToken({
+          token: {
+            id: user.id,
+            picture: `data:image/jpeg;base64, ${"A".repeat(3000)}`,
+            sessionId: crypto.randomUUID(),
+            sessionVersion: 0,
+          },
+        });
+        (nextAuthCookie.match(/.{1,3933}/g) as string[]).forEach((chunk, i) =>
+          browser.jar.set(`${LEGACY_COOKIE}.${i}`, chunk)
+        );
+        expect(browser.jar.size).toBe(2);
+
+        expect((await getSession(browser)).body?.user?.id).toBe(
+          String(user.id)
+        );
+        expect(Array.from(browser.jar.keys())).toEqual([SESSION_COOKIE]);
+      });
+
+      it("doesn't carry over one the password change revoked", async () => {
+        const user = await createUser();
+        const browser = createBrowser(server.origin);
+        browser.jar.set(LEGACY_COOKIE, await legacyWebSession(user.id));
+
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { sessionVersion: { increment: 1 } },
+        });
+
+        expect((await getSession(browser)).body).toBeNull();
+        // NextAuth cleared a session cookie it couldn't use too
+        expect(browser.jar.size).toBe(0);
+      });
+
+      it("doesn't carry over one encrypted with another secret, or a garbled one", async () => {
+        const user = await createUser();
+
+        for (const value of [
+          await encodeLegacyToken({
+            token: { id: user.id, sessionId: crypto.randomUUID() },
+            secret: "some-other-secret",
+          }),
+          "not-a-token",
+        ]) {
+          const browser = createBrowser(server.origin);
+          browser.jar.set(LEGACY_COOKIE, value);
+
+          expect((await getSession(browser)).body).toBeNull();
+          expect(browser.jar.size).toBe(0);
+        }
+      });
+
+      it("signing out with one revokes it, so copies stop working", async () => {
+        const user = await createUser();
+        const nextAuthCookie = await legacyWebSession(user.id);
+        const browser = createBrowser(server.origin);
+        browser.jar.set(LEGACY_COOKIE, nextAuthCookie);
+
+        const signedOut = await browser.request("/api/v1/auth/sign-out", {
+          json: {},
+        });
+
+        expect(signedOut.status).toBe(200);
+        expect(browser.jar.size).toBe(0);
+        expect(await isSignedIn(legacyCookie(nextAuthCookie))).toBe(false);
+      });
+
+      it("signs the mobile app's account settings web view in with the app session, like NextAuth", async () => {
+        const user = await createUser();
+        const phone = await appSession(user.id);
+        // WebViewModal puts the app session in the cookie NextAuth read
+        const browser = createBrowser(server.origin);
+        browser.jar.set(`__Secure-${LEGACY_COOKIE}`, phone);
+
+        expect((await getSession(browser)).body?.user?.id).toBe(
+          String(user.id)
+        );
+        expect(await browserIsSignedIn(browser)).toBe(true);
+        expect(Array.from(browser.jar.keys())).toEqual([
+          `__Secure-${LEGACY_COOKIE}`,
+        ]);
+
+        // Signing out in the app signs the web view out too
+        await call(sessionRoute, { ...bearer(phone), method: "DELETE" });
+        expect((await getSession(browser)).body).toBeNull();
+        expect(await browserIsSignedIn(browser)).toBe(false);
+      });
+
+      it("only server-side session checks don't start sessions", async () => {
+        const user = await createUser();
+        const nextAuthCookie = await legacyWebSession(user.id);
+        const before = await prisma.session.count({
+          where: { userId: user.id },
+        });
+
+        expect(await isSignedIn(legacyCookie(nextAuthCookie))).toBe(true);
+        expect(await isSignedIn(legacyCookie(nextAuthCookie))).toBe(true);
+
+        expect(await prisma.session.count({ where: { userId: user.id } })).toBe(
+          before
+        );
       });
     });
   }

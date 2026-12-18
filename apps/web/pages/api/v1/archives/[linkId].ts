@@ -7,6 +7,7 @@ import verifyToken from "@/lib/api/verifyToken";
 import verifyUser from "@/lib/api/verifyUser";
 import getPermission from "@/lib/api/getPermission";
 import resolveAccessibleArchive from "@/lib/api/archives/resolveAccessibleArchive";
+import archiveContentType from "@/lib/api/archives/archiveContentType";
 import { prisma } from "@linkwarden/prisma";
 import { UsersAndCollections } from "@linkwarden/prisma/client";
 import { UploadFileSchema } from "@linkwarden/lib/schemaValidation";
@@ -123,7 +124,7 @@ async function handleGet(req: NextApiRequest, res: NextApiResponse) {
   const { filePath } = resolvedArchive.response;
   const { file, contentType, status } = await readFile(filePath);
   res
-    .setHeader("Content-Type", contentType)
+    .setHeader("Content-Type", archiveContentType(contentType, file))
     .setHeader("Cache-Control", "private, max-age=31536000, immutable")
     .setHeader("X-Content-Type-Options", "nosniff")
     .status(status as number);
@@ -260,6 +261,11 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const isImage = mimetype?.includes("image");
       const isHTML = mimetype === "text/html";
 
+      // An HTML file uploaded as its own Link is kept as a file, like a PDF:
+      // there's no page to take a preview of
+      const isUploadedHTML =
+        isHTML && !isPreview && !link.url && link.type === "monolith";
+
       if (isImage) {
         const collectionId = collectionPermissions.id;
         createFolder({ filePath: `archives/preview/${collectionId}` });
@@ -278,7 +284,10 @@ async function handlePost(req: NextApiRequest, res: NextApiResponse) {
       const updateLink = await prisma.link.update({
         where: { id: linkId },
         data: {
-          preview: isPDF ? "unavailable" : undefined,
+          preview:
+            isPDF || (isUploadedHTML && !link.preview)
+              ? "unavailable"
+              : undefined,
           image:
             isImage && !isPreview
               ? `archives/${collectionPermissions.id}/${linkId + suffix}`

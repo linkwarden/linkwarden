@@ -3,7 +3,7 @@ import { ExpoConfig } from "expo/config";
 const config: ExpoConfig = {
   name: "Linkwarden",
   slug: "linkwarden",
-  version: "1.4.5",
+  version: "1.4.8",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "linkwarden",
@@ -110,6 +110,7 @@ const config: ExpoConfig = {
     "./plugins/with-daynight-transparent-nav",
     "./plugins/with-network-security-config",
     "./plugins/with-gradle-memory",
+    "./plugins/with-ignore-restored-share",
     "expo-font",
     "expo-web-browser",
     "expo-apple-authentication",

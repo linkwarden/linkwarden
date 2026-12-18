@@ -1,13 +1,11 @@
-import React, { ReactElement, ReactNode, useEffect } from "react";
+import React, { ReactElement, ReactNode, useEffect, useMemo } from "react";
 import "@/styles/globals.css";
 import "bootstrap-icons/font/bootstrap-icons.css";
-import { SessionProvider } from "next-auth/react";
 import type { AppProps } from "next/app";
 import Head from "next/head";
 import AuthRedirect from "@/layouts/AuthRedirect";
 import toast from "react-hot-toast";
 import { Toaster, ToastBar } from "react-hot-toast";
-import { Session } from "next-auth";
 import { isPWA } from "@/lib/utils";
 // import useInitialData from "@/hooks/useInitialData";
 import { appWithTranslation } from "next-i18next";
@@ -15,6 +13,8 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextPage } from "next";
 import Analytics from "@/components/Analytics";
+import { authClient } from "@/lib/client/auth";
+import { SessionContext, SessionState } from "@linkwarden/router/session";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,11 +28,31 @@ export type NextPageWithLayout<P = {}, IP = P> = NextPage<P, IP> & {
   getLayout?: (page: ReactElement<any>) => ReactNode;
 };
 
-type PageProps = { session?: Session | null };
-
-type AppPropsWithLayout = AppProps<PageProps> & {
-  Component: NextPageWithLayout<PageProps>;
+type AppPropsWithLayout = AppProps & {
+  Component: NextPageWithLayout;
 };
+
+function SessionProvider({ children }: { children: ReactNode }) {
+  const { data, isPending } = authClient.useSession();
+
+  const session = useMemo<SessionState>(
+    () => ({
+      status: isPending
+        ? "loading"
+        : data
+          ? "authenticated"
+          : "unauthenticated",
+      data: data ? { user: { id: Number(data.user.id) } } : null,
+    }),
+    [data, isPending]
+  );
+
+  return (
+    <SessionContext.Provider value={session}>
+      {children}
+    </SessionContext.Provider>
+  );
+}
 
 function App({ Component, pageProps }: AppPropsWithLayout) {
   const getLayout = Component.getLayout ?? ((page) => page);
@@ -48,11 +68,7 @@ function App({ Component, pageProps }: AppPropsWithLayout) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SessionProvider
-        session={pageProps.session}
-        refetchOnWindowFocus={false}
-        basePath="/api/v1/auth"
-      >
+      <SessionProvider>
         <Analytics />
         <Head>
           <title>Linkwarden</title>

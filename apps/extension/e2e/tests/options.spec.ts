@@ -72,20 +72,29 @@ test.describe("Options page", () => {
     expect(await storedConfig(background)).toBeNull();
   });
 
-  test("Says to wait after too many wrong passwords", async ({
+  test("Says to wait when the server limits sign-in attempts", async ({
     page,
+    context,
     request,
     background,
     baseURL,
   }) => {
     const user = await createUser(request);
 
-    for (let i = 0; i < 15; i++) {
-      const response = await request.post("/api/v1/session", {
-        data: { username: user.username, password: `wrong-password-${i}` },
-      });
-      expect(response.status()).toBe(400);
-    }
+    // What the server answers after 3 attempts in 10 seconds from one
+    // address, a limit the test server has turned off
+    await context.route(
+      (url) => url.pathname === "/api/v1/session",
+      (route) =>
+        route.fulfill({
+          status: 429,
+          headers: { "Retry-After": "7" },
+          json: {
+            response: "Too many attempts. Please try again in 7 seconds.",
+            code: "TOO_MANY_ATTEMPTS",
+          },
+        })
+    );
 
     await page.getByLabel("URL").fill(baseURL!);
     await page.getByLabel("Username or Email").fill(user.username);
@@ -93,9 +102,9 @@ test.describe("Options page", () => {
     await page.getByRole("button", { name: "Save" }).click();
 
     await expect(
-      page.getByText(
-        /^Too many incorrect passwords\. Please try again in \d+ seconds?\.$/
-      )
+      page.getByText("Too many attempts. Please try again in 7 seconds.", {
+        exact: true,
+      })
     ).toBeVisible();
     await expect(page.getByText("Signed in to")).toBeHidden();
     expect(await storedConfig(background)).toBeNull();

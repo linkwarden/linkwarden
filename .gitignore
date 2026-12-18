@@ -55,5 +55,7 @@ meili_data
 .idea
 prisma/dev.db
 .turbo
-
 service-account-file.json
+/.claude/*
+/.worktreeinclude
+/AGENTS.md

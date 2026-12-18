@@ -3,7 +3,7 @@ import { resolveTheme } from "@linkwarden/lib/utils";
 import { Subscription, User } from "@linkwarden/prisma/client";
 import { GetUserByIdResponse, MobileAuth } from "@linkwarden/types/global";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 
 const useUser = (auth?: MobileAuth) => {
   let status: "authenticated" | "loading" | "unauthenticated";

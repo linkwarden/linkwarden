@@ -3,7 +3,7 @@ import CollectionGrid, {
 } from "@/components/CollectionGrid";
 import { ReactElement, useMemo, useState } from "react";
 import MainLayout from "@/layouts/MainLayout";
-import { useSession } from "next-auth/react";
+import { useSession } from "@linkwarden/router/session";
 import SortDropdown from "@/components/SortDropdown";
 import { Sort } from "@linkwarden/types/global";
 import NewCollectionModal from "@/components/ModalContent/NewCollectionModal";

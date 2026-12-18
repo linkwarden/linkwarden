@@ -5,7 +5,7 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation, Trans } from "next-i18next";
 import { useAddUser } from "@linkwarden/router/users";
 import Link from "next/link";
-import { signIn } from "next-auth/react";
+import { sendInvite } from "@/lib/client/auth";
 import { Button } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useConfig } from "@linkwarden/router/config";
@@ -54,11 +54,7 @@ export default function InviteModal({ onClose }: Props) {
             setSubmitLoader(false);
           },
           onSuccess: async () => {
-            await signIn("invite", {
-              email: form.email,
-              callbackUrl: "/member-onboarding",
-              redirect: false,
-            });
+            await sendInvite(form.email, "/member-onboarding");
             onClose();
           },
         });

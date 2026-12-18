@@ -21,7 +21,7 @@ export default async function isAuthenticatedRequest({ req }: Props) {
     return null;
   }
 
-  if (await isTokenRevoked(token)) {
+  if (token.source === "legacy" && (await isTokenRevoked(token))) {
     return null;
   }
 

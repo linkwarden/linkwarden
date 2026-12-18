@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 import { WorkerStats } from "@linkwarden/types/global";
 import { DeletePreservationsSchemaType } from "@linkwarden/lib/schemaValidation";
 

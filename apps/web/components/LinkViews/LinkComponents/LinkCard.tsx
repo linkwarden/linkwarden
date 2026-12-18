@@ -14,6 +14,7 @@ import {
   formatAvailable,
 } from "@linkwarden/lib/formatStats";
 import LinkIcon from "./LinkIcon";
+import LinkPlaceholder from "./LinkPlaceholder";
 import toast from "react-hot-toast";
 import LinkTypeBadge from "./LinkTypeBadge";
 import useLocalSettingsStore from "@/store/localSettings";
@@ -91,7 +92,13 @@ function LinkCard({
           className="rounded-xl cursor-pointer h-full flex flex-col justify-between"
           onClick={() =>
             !editMode &&
-            openLink(link, user, () => setLinkModal(true), setScriptWarningUrl)
+            openLink(
+              link,
+              user,
+              () => setLinkModal(true),
+              setScriptWarningUrl,
+              isPublicRoute
+            )
           }
           {...listeners}
           {...attributes}
@@ -117,9 +124,11 @@ function LinkCard({
                     unoptimized
                   />
                 ) : link.preview === "unavailable" ? (
-                  <div
-                    className={`bg-gray-50 ${imageHeightClass} bg-opacity-80`}
-                  ></div>
+                  <LinkPlaceholder
+                    link={link}
+                    className={imageHeightClass}
+                    blur={show.icon}
+                  />
                 ) : (
                   <div
                     className={`${imageHeightClass} bg-opacity-80 skeleton rounded-none`}

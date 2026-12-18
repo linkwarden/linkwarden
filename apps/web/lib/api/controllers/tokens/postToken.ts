@@ -5,7 +5,10 @@ import {
 } from "@linkwarden/lib/schemaValidation";
 import { TokenExpiry } from "@linkwarden/types/global";
 import crypto from "crypto";
-import { decode, encode } from "next-auth/jwt";
+import {
+  decodeLegacyToken,
+  encodeLegacyToken,
+} from "@/lib/api/auth/legacyToken";
 
 export default async function postToken(
   body: PostTokenSchemaType,
@@ -61,7 +64,7 @@ export default async function postToken(
     expiryDateSecond = 7 * oneDayInSeconds;
   }
 
-  const token = await encode({
+  const token = await encodeLegacyToken({
     token: {
       id: userId,
       iat: now / 1000,
@@ -69,13 +72,9 @@ export default async function postToken(
       jti: crypto.randomUUID(),
     },
     maxAge: expiryDateSecond || 604800,
-    secret: process.env.NEXTAUTH_SECRET as string,
   });
 
-  const tokenBody = await decode({
-    token,
-    secret: process.env.NEXTAUTH_SECRET as string,
-  });
+  const tokenBody = await decodeLegacyToken(token);
 
   const createToken = await prisma.accessToken.create({
     data: {

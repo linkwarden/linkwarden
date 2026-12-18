@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Dimensions,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from "react-native";
 import ActionSheet, { SheetManager } from "react-native-actions-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSideInsets } from "@/lib/sideInsets";
 import { useColorScheme } from "nativewind";
 import { Check } from "lucide-react-native";
 import {
@@ -43,6 +44,8 @@ export default function SignUpSheet() {
   const { auth, instanceInfo, signUp } = useAuthStore();
   const { colorScheme } = useColorScheme();
   const insets = useSafeAreaInsets();
+  const sideInsets = useSideInsets();
+  const { height } = useWindowDimensions();
   const theme = rawTheme[colorScheme as ThemeName];
   const [isLoading, setIsLoading] = useState(false);
   const [acceptPromotionalEmails, setAcceptPromotionalEmails] = useState(false);
@@ -136,6 +139,7 @@ export default function SignUpSheet() {
       }}
       containerStyle={{
         backgroundColor: theme["base-100"],
+        ...sideInsets,
       }}
       safeAreaInsets={insets}
     >
@@ -150,7 +154,7 @@ export default function SignUpSheet() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         style={{
-          maxHeight: Dimensions.get("window").height * 0.78,
+          maxHeight: height * 0.78,
         }}
         contentContainerClassName="px-8 pb-5 flex-col gap-3"
       >

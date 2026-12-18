@@ -3,6 +3,7 @@ import verifyByCredentials from "@/lib/api/verifyByCredentials";
 import createSession from "@/lib/api/controllers/session/createSession";
 import deleteSession from "@/lib/api/controllers/session/deleteSession";
 import verifyToken from "@/lib/api/verifyToken";
+import { limitPasswordAttempts } from "@/lib/api/auth/passwordAttemptLimit";
 import { PostSessionSchema } from "@linkwarden/lib/schemaValidation";
 
 export default async function session(
@@ -37,6 +38,16 @@ export default async function session(
 
   const { username, password, code, sessionName } = dataValidation.data;
 
+  const limit = limitPasswordAttempts(req.headers, "session");
+
+  if (!limit.allowed) {
+    res.setHeader("Retry-After", String(limit.retryAfter));
+    return res.status(429).json({
+      response: limit.message,
+      code: "TOO_MANY_ATTEMPTS",
+    });
+  }
+
   const result = await verifyByCredentials({ username, password, code });
 
   if (result.status === "email_not_verified")
@@ -51,14 +62,6 @@ export default async function session(
       response: result.response,
       code: "INVALID_VERIFICATION_CODE",
     });
-
-  if (result.status === "too_many_attempts") {
-    res.setHeader("Retry-After", String(result.retryAfter));
-    return res.status(429).json({
-      response: result.response,
-      code: "TOO_MANY_ATTEMPTS",
-    });
-  }
 
   if (result.status !== "success")
     return res.status(400).json({
