@@ -14,6 +14,8 @@ type Props = {
   isFetchingNextPage?: boolean;
   onReachEnd?: () => void;
   onSearchChange?: (value: string) => void;
+  keepOpenOnSelect?: boolean;
+  placeholder?: string;
 };
 
 export default function TagInput({
@@ -24,6 +26,8 @@ export default function TagInput({
   isFetchingNextPage,
   onReachEnd,
   onSearchChange,
+  keepOpenOnSelect = false,
+  placeholder = "Select tags...",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -44,7 +48,7 @@ export default function TagInput({
       onChange([...value, tag]);
     }
 
-    setOpen(false);
+    if (!keepOpenOnSelect) setOpen(false);
   };
 
   // Enter turns whatever is typed in the search box into a brand new tag.
@@ -83,7 +87,7 @@ export default function TagInput({
             >
               {value.length > 0
                 ? value.map((tag) => tag.name).join(", ")
-                : "Select tags..."}
+                : placeholder}
               <ChevronsUpDown
                 aria-hidden
                 className="ml-2 h-4 w-4 shrink-0 opacity-50"
