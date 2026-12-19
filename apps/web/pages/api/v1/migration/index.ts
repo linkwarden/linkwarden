@@ -7,6 +7,7 @@ import verifyUser from "@/lib/api/verifyUser";
 import importFromWallabag from "@/lib/api/controllers/migration/importFromWallabag";
 import importFromOmnivore from "@/lib/api/controllers/migration/importFromOmnivore";
 import importFromPocket from "@/lib/api/controllers/migration/importFromPocket";
+import importFromKarakeep from "@/lib/api/controllers/migration/importFromKarakeep";
 import captureEvent from "@/lib/api/captureEvent";
 
 export const config = {
@@ -98,6 +99,8 @@ export default async function users(req: NextApiRequest, res: NextApiResponse) {
       data = await importFromOmnivore(user.id, request.data);
     else if (request.format === MigrationFormat.pocket)
       data = await importFromPocket(user.id, request.data);
+    else if (request.format === MigrationFormat.karakeep)
+      data = await importFromKarakeep(user.id, request.data);
 
     if (data?.status === 200)
       captureEvent({
