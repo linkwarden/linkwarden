@@ -139,9 +139,9 @@ test.describe("Big SSO sessions", { tag: "@sessions" }, () => {
     "Needs E2E_OIDC_URL (support/oidc-provider.mjs) and DATABASE_URL"
   );
 
-  // Azure AD stores the profile photo as a data URL, which goes into the
-  // session and can make it too big for one cookie, so next-auth splits it
-  test("Changing the password keeps the browser signed in when its session cookie is in chunks", async ({
+  // Azure AD stores the profile photo as a data URL, which made NextAuth's
+  // session cookie big enough to be split; Better Auth's cookie only holds a token
+  test("Changing the password keeps the browser signed in when the profile photo is big", async ({
     page,
   }) => {
     const email = uniqueEmail("chunked-session");
@@ -159,7 +159,7 @@ test.describe("Big SSO sessions", { tag: "@sessions" }, () => {
     await page.context().clearCookies();
     await oidcSignInInBrowser(page, identity);
     expect((await page.context().cookies()).map((c) => c.name)).toContain(
-      "next-auth.session-token.0"
+      "better-auth.session_token"
     );
 
     await savePassword(page, { newPassword: password });

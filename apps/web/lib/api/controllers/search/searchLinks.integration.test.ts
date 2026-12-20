@@ -1240,6 +1240,159 @@ describe.skipIf(!process.env.MEILI_TEST_HOST)(
       });
     });
 
+    describe("type:html", () => {
+      let carol: { id: number };
+      const t: Record<string, number> = {};
+
+      const typed = async (
+        key: string,
+        collectionKey: string,
+        ownerId: number,
+        data: {
+          name: string;
+          type: string;
+          url?: string;
+          monolith?: string;
+          pdf?: string;
+          image?: string;
+          clientSide?: boolean;
+        }
+      ) => {
+        const created = await prisma.link.create({
+          data: {
+            ...data,
+            url: data.url ?? null,
+            collectionId: c[collectionKey],
+            createdById: ownerId,
+            collectionOrder: 0,
+          },
+        });
+        t[key] = created.id;
+        scope.ids.push(created.id);
+        return created;
+      };
+
+      const asCarol = async (searchQueryString: string) =>
+        new Set(
+          await searchAll({
+            userId: carol.id,
+            query: { sort: Sort.DateNewestFirst, searchQueryString },
+          })
+        );
+
+      beforeAll(async () => {
+        carol = await user("carol");
+        await collection("carolFiles", carol.id);
+        await collection("carolPublic", carol.id, { isPublic: true });
+
+        // HTML files kept without an address, the way Upload File leaves them
+        await typed("htmlFile", "carolFiles", carol.id, {
+          name: "Saved article",
+          type: "monolith",
+          monolith: "archives/1/1.html",
+          clientSide: true,
+        });
+        await typed("htmlRecipe", "carolPublic", carol.id, {
+          name: "Recipe page.html",
+          type: "monolith",
+          monolith: "archives/1/2.html",
+          clientSide: true,
+        });
+        // An HTML file that had its address, kept as that page's copy
+        await typed("savedPage", "carolFiles", carol.id, {
+          name: "Saved page",
+          type: "url",
+          url: `https://example.test/saved-${unique()}`,
+          monolith: "archives/1/3.html",
+          clientSide: true,
+        });
+        await typed("pdf", "carolFiles", carol.id, {
+          name: "Saved manual.pdf",
+          type: "pdf",
+          pdf: "archives/1/4.pdf",
+          clientSide: true,
+        });
+        await typed("image", "carolFiles", carol.id, {
+          name: "Holiday photo.png",
+          type: "image",
+          image: "archives/1/5.png",
+          clientSide: true,
+        });
+        await typed("page", "carolPublic", carol.id, {
+          name: "Recipe blog",
+          type: "url",
+          url: `https://example.test/blog-${unique()}`,
+          monolith: "archives/1/6.html",
+        });
+        await typed("bobHtml", "bobSecret", bob.id, {
+          name: "Saved article, Bob's",
+          type: "monolith",
+          monolith: "archives/1/7.html",
+          clientSide: true,
+        });
+
+        await index();
+      }, 120_000);
+
+      it("finds the HTML files kept without an address, whatever the case", async () => {
+        for (const q of ["type:html", "type:HTML", 'type:"Html"'])
+          expect(await asCarol(q)).toEqual(new Set([t.htmlFile, t.htmlRecipe]));
+      });
+
+      it("finds the same links as type:monolith", async () => {
+        expect(await asCarol("type:monolith")).toEqual(
+          await asCarol("type:html")
+        );
+      });
+
+      it("leaves the HTML files out with !", async () => {
+        expect(await asCarol("!type:html")).toEqual(
+          new Set([t.savedPage, t.pdf, t.image, t.page])
+        );
+      });
+
+      it("works with words, OR and groups", async () => {
+        expect(await asCarol("type:html recipe")).toEqual(
+          new Set([t.htmlRecipe])
+        );
+        expect(await asCarol("type:html OR recipe")).toEqual(
+          new Set([t.htmlFile, t.htmlRecipe, t.page])
+        );
+        expect(await asCarol("type:html OR type:pdf")).toEqual(
+          new Set([t.htmlFile, t.htmlRecipe, t.pdf])
+        );
+        expect(await asCarol("(type:html OR type:pdf) saved")).toEqual(
+          new Set([t.htmlFile, t.pdf])
+        );
+        expect(await asCarol("!(type:html OR type:pdf)")).toEqual(
+          new Set([t.savedPage, t.image, t.page])
+        );
+        expect(await asCarol("!(type:html saved)")).toEqual(
+          new Set([t.htmlRecipe, t.savedPage, t.pdf, t.image, t.page])
+        );
+      });
+
+      it("never returns another user's HTML files", async () => {
+        expect(await asAlice({ searchQueryString: "type:html" })).toEqual([]);
+        expect(await asCarol("type:html saved")).toEqual(new Set([t.htmlFile]));
+      });
+
+      it("keeps a public collection search inside that collection", async () => {
+        const publicSearch = (searchQueryString: string) =>
+          searchAll({
+            publicOnly: true,
+            query: {
+              sort: Sort.DateNewestFirst,
+              collectionId: c.carolPublic,
+              searchQueryString,
+            },
+          });
+
+        expect(await publicSearch("type:html")).toEqual([t.htmlRecipe]);
+        expect(await publicSearch("!type:html")).toEqual([t.page]);
+      });
+    });
+
     // Changes the index settings, so it runs last
     describe("before the worker makes collectionId filterable", () => {
       afterAll(async () => {

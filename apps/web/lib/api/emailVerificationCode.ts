@@ -1,10 +1,11 @@
 import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { prisma } from "@linkwarden/prisma";
 import sendVerificationRequest from "@/lib/api/sendVerificationRequest";
+import { getAuthSecret } from "@/lib/api/auth/config";
 
 /**
  * Email verification uses a 6-digit code that has to be entered together with
- * the account's password (see the credentials provider and the session API).
+ * the account's password (see the credentials sign-in and the session API).
  * A link alone isn't enough: whoever registered the address set the password,
  * but only the owner of the inbox can read the code, so a stranger who signed
  * up with someone else's email can never get the account verified.
@@ -17,7 +18,7 @@ const ATTEMPT_WINDOW = 3600 * 1000; // 1 hour
 const MAX_ATTEMPTS = 10;
 
 const hashCode = (identifier: string, code: string) =>
-  createHmac("sha256", process.env.NEXTAUTH_SECRET as string)
+  createHmac("sha256", getAuthSecret() as string)
     .update(`${identifier}:${code}`)
     .digest("hex");
 
@@ -91,7 +92,7 @@ export async function verifyEmailWithCode(
   user: { id: number; email: string | null },
   code: string
 ) {
-  // NextAuth also accepts JSON bodies, so the code isn't guaranteed to be a string
+  // The login routes take JSON bodies, so the code isn't guaranteed to be a string
   if (!user.email || typeof code !== "string")
     return "Invalid or expired code.";
 

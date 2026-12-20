@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/Button";
 import { rawTheme, ThemeName } from "@/lib/colors";
 import {
+  getSubscriptionDaysLeft,
+  getTrialPeriodDays,
   hasInactiveSubscription,
   shouldRouteToSubscribe,
 } from "@/lib/subscription";
@@ -17,16 +19,7 @@ import { useUser } from "@linkwarden/router/user";
 import { Plan } from "@linkwarden/types/global";
 import { router, useFocusEffect } from "expo-router";
 import { useColorScheme } from "nativewind";
-import {
-  Archive,
-  Bookmark,
-  BookOpen,
-  Check,
-  ChevronDown,
-  CircleHelp,
-  Search,
-  Sparkles,
-} from "lucide-react-native";
+import { Check, ChevronDown, CircleHelp } from "lucide-react-native";
 import * as DropdownMenu from "zeego/dropdown-menu";
 import {
   ErrorCode,
@@ -55,14 +48,6 @@ import {
 } from "react-native-safe-area-context";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const features = [
-  { title: "Save & organize", icon: Bookmark },
-  { title: "Permanent archives", icon: Archive },
-  { title: "Reader view & highlights", icon: BookOpen },
-  { title: "Full-text search", icon: Search },
-  { title: "And more...", icon: Sparkles },
-];
 
 const paymentButton = Platform.select({
   ios: {
@@ -195,6 +180,18 @@ export default function SubscribeScreen() {
 
   const isForcedSubscribe = shouldRouteToSubscribe(user, config.data);
   const showSubscribe = hasInactiveSubscription(user, config.data);
+  const trialDaysLeft = getSubscriptionDaysLeft(
+    user?.createdAt,
+    getTrialPeriodDays(config.data)
+  );
+  const title =
+    config.data?.REQUIRE_CC && user?.subscription?.provider === undefined
+      ? "Start your free trial"
+      : !config.data?.REQUIRE_CC && trialDaysLeft > 0
+        ? `You have ${trialDaysLeft} ${
+            trialDaysLeft === 1 ? "day" : "days"
+          } left in your free trial`
+        : "Your free trial has ended, subscribe to continue";
   const isChecking =
     auth.status === "loading" ||
     (auth.status === "authenticated" && (isUserLoading || config.isLoading));
@@ -298,7 +295,7 @@ export default function SubscribeScreen() {
         price: yearlyPlan?.displayPrice ?? null,
         suffix: "/yr",
         caption: yearlyPlan?.priceAmount
-          ? `Only ${formatPrice(
+          ? `${formatPrice(
               yearlyPlan.priceAmount / 12,
               yearlyPlan.currency
             )}/mo`
@@ -333,6 +330,7 @@ export default function SubscribeScreen() {
 
     return {
       option: option ?? null,
+      hasFreeTrial: Boolean(total && freeTrialPeriod),
       footnote: total
         ? freeTrialPeriod
           ? `${freeTrialPeriod} free, then ${total}/${period}`
@@ -484,32 +482,14 @@ export default function SubscribeScreen() {
         bounces={false}
         showsVerticalScrollIndicator={false}
       >
-        <View className="items-center px-6 pt-2 pb-1">
+        <View className="items-center gap-4 px-6">
           <Image
             source={require("@/assets/images/linkwarden.png")}
-            className="w-[60px] h-[60px]"
+            className="w-[100px] h-[100px]"
           />
-          <Text className="text-base-content text-3xl font-bold text-center mt-5">
-            Get Linkwarden Cloud
+          <Text className="text-base-content text-3xl font-semibold text-center">
+            {title}
           </Text>
-          <Text className="text-neutral text-lg text-center mt-2">
-            Collect, read, annotate, and fully preserve what matters, all in one
-            place.
-          </Text>
-        </View>
-
-        <View className="mx-4 mt-6 px-5 py-5 gap-4">
-          {features.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <View key={feature.title} className="flex-row items-center gap-3">
-                <Icon size={20} color={accentColor} strokeWidth={2.5} />
-                <Text className="text-base-content text-lg">
-                  {feature.title}
-                </Text>
-              </View>
-            );
-          })}
         </View>
       </ScrollView>
 
@@ -595,6 +575,14 @@ export default function SubscribeScreen() {
               <Text className="text-primary font-semibold">Retry</Text>
             </Text>
           </TouchableOpacity>
+        ) : null}
+
+        {config.data?.REQUIRE_CC && selectedPlan.hasFreeTrial ? (
+          <Text className="text-base-content text-center text-sm mt-4 px-2">
+            We ask for payment details upfront to prevent spam. You won't be
+            charged until your trial ends, and if you forget to cancel, you can
+            still ask for a refund within 3 days of your first payment.
+          </Text>
         ) : null}
 
         <Button

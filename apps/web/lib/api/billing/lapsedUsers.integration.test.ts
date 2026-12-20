@@ -253,6 +253,7 @@ describe.skipIf(!process.env.MEILI_TEST_HOST)(
       vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_gates");
       vi.stubEnv("NEXT_PUBLIC_TRIAL_PERIOD_DAYS", "14");
       vi.stubEnv("NEXT_PUBLIC_EMAIL_PROVIDER", "");
+      vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", "");
 
       ({ prisma } = await import("@linkwarden/prisma"));
       meili = (await import("@linkwarden/lib/meilisearchClient")).meiliClient;

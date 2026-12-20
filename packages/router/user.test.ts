@@ -6,7 +6,7 @@ const { useSession } = vi.hoisted(() => ({ useSession: vi.fn() }));
 
 let queryClient: QueryClient;
 
-vi.mock("next-auth/react", () => ({ useSession }));
+vi.mock("./session", () => ({ useSession }));
 
 // Outside of React the hooks hand back their options, so the mutation's
 // callbacks can be run directly against a real query cache

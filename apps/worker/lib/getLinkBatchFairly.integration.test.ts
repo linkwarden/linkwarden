@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { AiTaggingMethod } from "@linkwarden/prisma/client";
 import { prisma } from "@linkwarden/prisma";
+import { linksToIndexWhere } from "@linkwarden/lib/linksToIndex";
 import type * as GetLinkBatchFairly from "./getLinkBatchFairly";
 
 // Runs the batch picker against a real database (DATABASE_URL), to check which
@@ -72,6 +73,7 @@ const user = async (
   label: string,
   data: {
     createdDaysAgo?: number;
+    updatedDaysAgo?: number;
     parentSubscriptionId?: number;
     aiTaggingMethod?: AiTaggingMethod;
     emailVerified?: Date | null;
@@ -82,6 +84,9 @@ const user = async (
       username: `${label}-${unique()}`,
       email: `${label}-${unique()}@lab.test`,
       createdAt: new Date(Date.now() - (data.createdDaysAgo ?? 30) * DAY),
+      ...(data.updatedDaysAgo === undefined
+        ? {}
+        : { updatedAt: new Date(Date.now() - data.updatedDaysAgo * DAY) }),
       parentSubscriptionId: data.parentSubscriptionId,
       aiTaggingMethod: data.aiTaggingMethod ?? AiTaggingMethod.GENERATE,
       emailVerified:
@@ -121,10 +126,12 @@ const link = async (
     type?: string;
     lastPreserved?: Date | null;
     aiTagged?: boolean;
+    createdAt?: Date;
   } = {}
 ) => {
   const created = await prisma.link.create({
     data: {
+      ...(data.createdAt ? { createdAt: data.createdAt } : {}),
       url:
         data.url === undefined ? `https://example.com/${unique()}` : data.url,
       type: data.type ?? "url",
@@ -216,6 +223,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_EMAIL_PROVIDER", "");
   vi.stubEnv("NEXT_PUBLIC_REQUIRE_CC", "");
   vi.stubEnv("NEXT_PUBLIC_TRIAL_PERIOD_DAYS", "14");
+  vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", "");
 });
 
 afterEach(async () => {
@@ -484,4 +492,516 @@ describe.sequential("getLinkBatchFairly with a real database", () => {
       });
     }
   );
+
+  describe("from one batch to the next", () => {
+    it.each(["links", "tags"] as const)(
+      "gives a %s batch to the users picked longest ago first",
+      async (mode) => {
+        const first = await user("first");
+        const second = await user("second");
+        const third = await user("third");
+        for (const someone of [first, second, third])
+          await pending(mode, 3, someone.id, await collection(someone.id));
+
+        const one = await pick(mode, 2);
+        expect(one.map((l) => l.createdById)).toEqual([first.id, second.id]);
+
+        const two = await pick(mode, 2);
+        expect(two.map((l) => l.createdById)).toEqual([third.id, first.id]);
+      }
+    );
+
+    it("marks only the users who got links as picked", async () => {
+      const busy = await user("busy");
+      const idle = await user("idle");
+      const done = await user("done");
+      await pending("links", 2, busy.id, await collection(busy.id));
+      await link(done.id, await collection(done.id), {
+        lastPreserved: new Date(),
+      });
+
+      const before = Date.now();
+      await pick("links", 5);
+
+      const read = (id: number) =>
+        prisma.user.findUniqueOrThrow({ where: { id } });
+      const picked = (await read(busy.id)).lastPickedAt;
+      expect(picked).not.toBeNull();
+      expect(Math.abs(picked!.getTime() - before)).toBeLessThan(60000);
+      expect((await read(idle.id)).lastPickedAt).toBeNull();
+      expect((await read(done.id)).lastPickedAt).toBeNull();
+    });
+
+    it("returns nothing and marks nobody when nothing is left", async () => {
+      const owner = await user("owner");
+      await link(owner.id, await collection(owner.id), {
+        lastPreserved: new Date(),
+      });
+
+      expect(await pick("links", 5)).toEqual([]);
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { id: owner.id } }))
+          .lastPickedAt
+      ).toBeNull();
+    });
+  });
+
+  describe.each(["links", "tags"] as const)(
+    "with billing and spare slots, %s",
+    (mode) => {
+      beforeEach(() => {
+        vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+      });
+
+      it("leaves the spare slots empty instead of filling them with unsubscribed users' links", async () => {
+        const subscriber = await user("subscriber");
+        await subscription(subscriber.id, true);
+        const lapsed = await user("lapsed");
+        await subscription(lapsed.id, false);
+        const never = await user("never");
+
+        const subscriberIds = await pending(
+          mode,
+          1,
+          subscriber.id,
+          await collection(subscriber.id)
+        );
+        await pending(mode, 5, lapsed.id, await collection(lapsed.id));
+        await pending(mode, 5, never.id, await collection(never.id));
+
+        const batch = await pick(mode, 10);
+        expect(batch.map((l) => l.id)).toEqual(subscriberIds);
+
+        for (const id of [lapsed.id, never.id])
+          expect(
+            (await prisma.user.findUniqueOrThrow({ where: { id } }))
+              .lastPickedAt
+          ).toBeNull();
+      });
+    }
+  );
+
+  describe("with PRESERVE_UNSUBSCRIBED_LINKS", () => {
+    beforeEach(() => {
+      vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_123");
+      vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", "true");
+    });
+
+    const subscriber = async (label = "subscriber") => {
+      const created = await user(label);
+      await subscription(created.id, true);
+      return created;
+    };
+
+    // One of each way of having no subscription or trial
+    const unsubscribedUsers = async () => {
+      const lapsed = await user("lapsed");
+      await subscription(lapsed.id, false);
+      const never = await user("never");
+      const expired = await user("expired", { createdDaysAgo: 15 });
+      const cancelledAdmin = await user("cancelled-admin");
+      const cancelledSeat = await subscription(cancelledAdmin.id, false);
+      const leftOver = await user("left-over", {
+        parentSubscriptionId: cancelledSeat.id,
+      });
+      return [lapsed, never, expired, leftOver];
+    };
+
+    const ids = (batch: { id: number }[]) => batch.map((l) => l.id);
+
+    it("fills the spare slots of a preservation batch with unsubscribed users' links", async () => {
+      const paying = await subscriber();
+      const [payingLink] = await pending(
+        "links",
+        1,
+        paying.id,
+        await collection(paying.id)
+      );
+      const others = await unsubscribedUsers();
+      for (const other of others)
+        await pending("links", 2, other.id, await collection(other.id));
+
+      const batch = await pick("links", 5);
+
+      expect(batch).toHaveLength(5);
+      expect(batch[0].id).toBe(payingLink);
+      expect(
+        batch
+          .slice(1)
+          .map((l) => l.createdById)
+          .sort((a, b) => a! - b!)
+      ).toEqual(others.map((o) => o.id).sort((a, b) => a - b));
+    });
+
+    it("gets to every unsubscribed link, and only once every subscriber's link was picked", async () => {
+      const paying = await subscriber();
+      const payingCollection = await collection(paying.id);
+      const payingLinks = await pending(
+        "links",
+        3,
+        paying.id,
+        payingCollection
+      );
+      const others = await unsubscribedUsers();
+      const otherLinks: number[] = [];
+      for (const other of others) {
+        const otherCollection = await collection(other.id);
+        otherLinks.push(
+          ...(await pending("links", 2, other.id, otherCollection))
+        );
+        // Never picked: no URL, already preserved, or saved by nobody
+        await link(other.id, otherCollection, { url: null });
+        await link(other.id, otherCollection, { lastPreserved: new Date() });
+        await link(null, otherCollection);
+      }
+
+      // In the order the worker would get them
+      const sequence: number[] = [];
+      for (let pass = 0; pass < 50; pass++) {
+        const batch = await pick("links", 2);
+        if (batch.length === 0) break;
+        sequence.push(...ids(batch));
+        await prisma.link.updateMany({
+          where: { id: { in: ids(batch) } },
+          data: { lastPreserved: new Date() },
+        });
+      }
+
+      expect([...sequence].sort((a, b) => a - b)).toEqual(
+        [...payingLinks, ...otherLinks].sort((a, b) => a - b)
+      );
+      expect(sequence.slice(0, 3).sort((a, b) => a - b)).toEqual(
+        [...payingLinks].sort((a, b) => a - b)
+      );
+    });
+
+    it("never gives a subscriber's slot to an unsubscribed user", async () => {
+      const first = await subscriber("first");
+      const second = await subscriber("second");
+      const firstLinks = await pending(
+        "links",
+        3,
+        first.id,
+        await collection(first.id)
+      );
+      const secondLinks = await pending(
+        "links",
+        3,
+        second.id,
+        await collection(second.id)
+      );
+      const [lapsed] = await unsubscribedUsers();
+      await pending("links", 5, lapsed.id, await collection(lapsed.id));
+
+      const batch = await pick("links", 6);
+
+      expect(ids(batch).sort((a, b) => a - b)).toEqual(
+        [...firstLinks, ...secondLinks].sort((a, b) => a - b)
+      );
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { id: lapsed.id } }))
+          .lastPickedAt
+      ).toBeNull();
+    });
+
+    it("leaves AI tagging and indexing to subscribers", async () => {
+      const paying = await subscriber();
+      const payingLinks = await pending(
+        "tags",
+        1,
+        paying.id,
+        await collection(paying.id)
+      );
+      const others = await unsubscribedUsers();
+      const otherLinks: number[] = [];
+      for (const other of others)
+        otherLinks.push(
+          ...(await pending("tags", 2, other.id, await collection(other.id)))
+        );
+
+      expect(ids(await pick("tags", 10))).toEqual(payingLinks);
+      await expectPicks("tags", payingLinks);
+      expect(
+        await prisma.link.count({
+          where: { id: { in: otherLinks }, aiTagged: false },
+        })
+      ).toBe(otherLinks.length);
+      expect(
+        await prisma.link.count({
+          where: { AND: [{ id: { in: otherLinks } }, linksToIndexWhere()] },
+        })
+      ).toBe(0);
+    });
+
+    it("changes nothing without billing", async () => {
+      vi.stubEnv("STRIPE_SECRET_KEY", "");
+      const first = await user("first");
+      const second = await user("second", { createdDaysAgo: 400 });
+      const firstLinks = await pending(
+        "links",
+        3,
+        first.id,
+        await collection(first.id)
+      );
+      const secondLinks = await pending(
+        "links",
+        3,
+        second.id,
+        await collection(second.id)
+      );
+
+      const batch = await pick("links", 4);
+
+      expect(batch).toHaveLength(4);
+      expect(new Set(ids(batch)).size).toBe(4);
+      expect(batch.filter((l) => firstLinks.includes(l.id))).toHaveLength(2);
+      expect(batch.filter((l) => secondLinks.includes(l.id))).toHaveLength(2);
+    });
+
+    it("with a date, takes only unsubscribed users' links saved before that day", async () => {
+      vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", "2026-06-01");
+      const paying = await subscriber();
+      const payingCollection = await collection(paying.id);
+      const payingLate = await link(paying.id, payingCollection, {
+        createdAt: new Date("2026-07-01T00:00:00.000Z"),
+      });
+      const [lapsed] = await unsubscribedUsers();
+      const lapsedCollection = await collection(lapsed.id);
+      const at = (iso: string) =>
+        link(lapsed.id, lapsedCollection, { createdAt: new Date(iso) });
+      const longBefore = await at("2025-01-01T00:00:00.000Z");
+      const justBefore = await at("2026-05-31T23:59:59.999Z");
+      await at("2026-06-01T00:00:00.000Z");
+      await at("2026-07-01T00:00:00.000Z");
+
+      const batch = await pick("links", 10);
+
+      expect(batch[0].id).toBe(payingLate);
+      expect(ids(batch.slice(1)).sort((a, b) => a - b)).toEqual(
+        [longBefore, justBefore].sort((a, b) => a - b)
+      );
+    });
+
+    it("with a date, doesn't hand a slot to someone whose links are all newer", async () => {
+      vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", "2026-06-01");
+      // Created first, so a turn would go to this one before the others
+      const newer = await user("newer");
+      const newerCollection = await collection(newer.id);
+      for (let i = 0; i < 3; i++)
+        await link(newer.id, newerCollection, {
+          createdAt: new Date("2026-07-01T00:00:00.000Z"),
+        });
+      const older: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const someone = await user(`older-${i}`);
+        older.push(
+          await link(someone.id, await collection(someone.id), {
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          })
+        );
+      }
+
+      expect(ids(await pick("links", 2)).sort((a, b) => a - b)).toEqual(
+        older.sort((a, b) => a - b)
+      );
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { id: newer.id } }))
+          .lastPickedAt
+      ).toBeNull();
+    });
+
+    it.each(["yes", "1", "TRUE", "2026-02-30", "2026-1-05", "06/01/2026"])(
+      "turns down %j and leaves unsubscribed users alone",
+      async (value) => {
+        vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", value);
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const [lapsed] = await unsubscribedUsers();
+        await pending("links", 2, lapsed.id, await collection(lapsed.id));
+
+        expect(await pick("links", 5)).toEqual([]);
+        expect(error).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.stringContaining("PRESERVE_UNSUBSCRIBED_LINKS")
+        );
+      }
+    );
+
+    it.each(["", "false", "  "])(
+      "is off without complaint for %j",
+      async (value) => {
+        vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", value);
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const [lapsed] = await unsubscribedUsers();
+        await pending("links", 2, lapsed.id, await collection(lapsed.id));
+
+        expect(await pick("links", 5)).toEqual([]);
+        expect(error).not.toHaveBeenCalled();
+      }
+    );
+
+    it("reads the setting with spaces around it", async () => {
+      vi.stubEnv("PRESERVE_UNSUBSCRIBED_LINKS", " true ");
+      const [lapsed] = await unsubscribedUsers();
+      const lapsedLinks = await pending(
+        "links",
+        2,
+        lapsed.id,
+        await collection(lapsed.id)
+      );
+
+      expect(ids(await pick("links", 5)).sort((a, b) => a - b)).toEqual(
+        [...lapsedLinks].sort((a, b) => a - b)
+      );
+    });
+
+    it("still skips unsubscribed users who haven't verified their email", async () => {
+      vi.stubEnv("NEXT_PUBLIC_EMAIL_PROVIDER", "true");
+      const verified = await user("verified");
+      const unverified = await user("unverified", { emailVerified: null });
+      const verifiedLinks = await pending(
+        "links",
+        2,
+        verified.id,
+        await collection(verified.id)
+      );
+      await pending("links", 2, unverified.id, await collection(unverified.id));
+
+      expect(ids(await pick("links", 50)).sort((a, b) => a - b)).toEqual(
+        [...verifiedLinks].sort((a, b) => a - b)
+      );
+    });
+
+    it("counts a user on trial as unsubscribed when a card is required", async () => {
+      vi.stubEnv("NEXT_PUBLIC_REQUIRE_CC", "true");
+      const paying = await subscriber();
+      const payingLinks = await pending(
+        "links",
+        2,
+        paying.id,
+        await collection(paying.id)
+      );
+      const onTrial = await user("trial", { createdDaysAgo: 1 });
+      const trialLinks = await pending(
+        "links",
+        2,
+        onTrial.id,
+        await collection(onTrial.id)
+      );
+
+      expect(ids(await pick("links", 2)).sort((a, b) => a - b)).toEqual(
+        [...payingLinks].sort((a, b) => a - b)
+      );
+      expect(
+        ids(await pick("links", 4))
+          .slice(2)
+          .sort((a, b) => a - b)
+      ).toEqual([...trialLinks].sort((a, b) => a - b));
+    });
+
+    it("keeps someone with any active subscription, or on trial, among subscribers", async () => {
+      // Created first, so a spare slot would go to this one before the others
+      const [lapsed] = await unsubscribedUsers();
+      const admin = await subscriber("admin");
+      const seat = await subscription((await user("seat-owner")).id, true);
+      const seatedButLapsed = await user("seated", {
+        parentSubscriptionId: seat.id,
+      });
+      await subscription(seatedButLapsed.id, false);
+      const onTrial = await user("trial", { createdDaysAgo: 13 });
+
+      const subscribed: number[] = [];
+      for (const someone of [admin, seatedButLapsed, onTrial])
+        subscribed.push(
+          ...(await pending(
+            "links",
+            1,
+            someone.id,
+            await collection(someone.id)
+          ))
+        );
+      await pending("links", 3, lapsed.id, await collection(lapsed.id));
+
+      const batch = await pick("links", 3);
+
+      expect(ids(batch).sort((a, b) => a - b)).toEqual(
+        subscribed.sort((a, b) => a - b)
+      );
+    });
+
+    it("takes turns among unsubscribed users from one batch to the next", async () => {
+      const first = await user("first");
+      const second = await user("second");
+      const third = await user("third");
+      for (const someone of [first, second, third])
+        await pending("links", 3, someone.id, await collection(someone.id));
+
+      const one = await pick("links", 2);
+      expect(one.map((l) => l.createdById)).toEqual([first.id, second.id]);
+
+      const two = await pick("links", 2);
+      expect(two.map((l) => l.createdById)).toEqual([third.id, first.id]);
+    });
+
+    it("spreads the spare slots over more unsubscribed users than fit in a batch", async () => {
+      const paying = await subscriber();
+      await pending("links", 1, paying.id, await collection(paying.id));
+      const others = [];
+      for (let i = 0; i < 12; i++) {
+        const other = await user(`other-${i}`);
+        others.push(other);
+        await pending("links", 3, other.id, await collection(other.id));
+      }
+
+      const seen = new Set<number>();
+      for (let pass = 0; pass < 3; pass++) {
+        const batch = await pick("links", 5);
+        expect(batch).toHaveLength(5);
+        const owners = batch.slice(1).map((l) => l.createdById!);
+        expect(new Set(owners).size).toBe(4);
+        owners.forEach((id) => seen.add(id));
+      }
+
+      expect(seen.size).toBe(12);
+    });
+
+    it("marks unsubscribed users as picked without changing their account's updatedAt", async () => {
+      const { isUnsubscribed } = await import("../workers/indexCleanup.js");
+      const gone = await user("gone", {
+        createdDaysAgo: 120,
+        updatedDaysAgo: 90,
+      });
+      await pending("links", 2, gone.id, await collection(gone.id));
+
+      const read = () =>
+        prisma.user.findUniqueOrThrow({
+          where: { id: gone.id },
+          select: {
+            id: true,
+            createdAt: true,
+            updatedAt: true,
+            lastPickedAt: true,
+            subscriptions: {
+              select: { active: true, currentPeriodEnd: true, updatedAt: true },
+            },
+            parentSubscription: {
+              select: { active: true, currentPeriodEnd: true, updatedAt: true },
+            },
+          },
+        });
+
+      const before = await read();
+      expect(isUnsubscribed(before, Date.now(), 14)).toBe(true);
+
+      const pickedAt = Date.now();
+      expect(await pick("links", 5)).toHaveLength(2);
+
+      const after = await read();
+      expect(after.updatedAt).toEqual(before.updatedAt);
+      expect(after.lastPickedAt).not.toBeNull();
+      expect(Math.abs(after.lastPickedAt!.getTime() - pickedAt)).toBeLessThan(
+        60000
+      );
+      expect(isUnsubscribed(after, Date.now(), 14)).toBe(true);
+    });
+  });
 });

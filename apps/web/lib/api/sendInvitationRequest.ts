@@ -27,7 +27,7 @@ export default async function sendInvitationRequest({
 
   const emailTemplate = Handlebars.compile(templateFile);
 
-  const { host } = new URL(url);
+  const { host, origin, pathname } = new URL(url);
   const result = await transporter.sendMail({
     to: identifier,
     from: {
@@ -39,9 +39,9 @@ export default async function sendInvitationRequest({
     html: emailTemplate({
       parentSubscriptionEmail,
       identifier,
-      url: `${
-        process.env.NEXTAUTH_URL
-      }/callback/invite?token=${token}&email=${encodeURIComponent(identifier)}`,
+      url: `${origin}${pathname}?token=${token}&email=${encodeURIComponent(
+        identifier
+      )}`,
     }),
   });
   const failed = result.rejected.concat(result.pending ?? []).filter(Boolean);

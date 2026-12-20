@@ -22,6 +22,13 @@ const getFormatBasedOnPreference = ({
   // Return the format based on the account's preference
   // If the user's preference is not available, return null (original url)
 
+  // An uploaded HTML file has no other format, so it always opens as the file
+  if (link.type === "monolith") {
+    if (!link.monolith || link.monolith === "unavailable") return null;
+
+    return ArchivedFormat.monolith;
+  }
+
   if (preference === "ORIGINAL" && link.type === "url") {
     return null;
   } else if (preference === "PDF" || link.type === "pdf") {

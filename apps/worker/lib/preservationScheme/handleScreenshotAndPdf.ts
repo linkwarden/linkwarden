@@ -9,8 +9,6 @@ const handleScreenshotAndPdf = async (
   page: Page,
   archivalSettings: ArchivalSettings
 ) => {
-  await page.evaluate(autoScroll, Number(process.env.AUTOSCROLL_TIMEOUT) || 30);
-
   // Check if the user hasn't deleted the link by the time we're done scrolling
   const linkExists = await prisma.link.findUnique({
     where: { id: link.id },
@@ -93,7 +91,8 @@ const handleScreenshotAndPdf = async (
   }
 };
 
-const autoScroll = async (AUTOSCROLL_TIMEOUT: number) => {
+// Scrolling happens in archiveHandler, before the screenshot, PDF and webpage
+export const autoScroll = async (AUTOSCROLL_TIMEOUT: number) => {
   const timeoutPromise = new Promise<void>((resolve) => {
     setTimeout(() => {
       resolve();

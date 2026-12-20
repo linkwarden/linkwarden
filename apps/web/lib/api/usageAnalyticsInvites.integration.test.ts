@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 import crypto from "crypto";
-import { encode, JWT } from "next-auth/jwt";
+import { encodeLegacyToken } from "./auth/legacyToken";
 
 // Inviting a member, which needs billing and email, against a real database
 // (DATABASE_URL), with PostHog itself replaced by a mock. Kept apart from
@@ -60,13 +60,13 @@ const call = async (handler: any, request: Record<string, unknown>) => {
 
 const signedIn = async (userId: number) => ({
   cookies: {
-    [COOKIE]: await encode({
+    [COOKIE]: await encodeLegacyToken({
       token: {
         id: userId,
         sub: userId,
         sessionId: crypto.randomUUID(),
         sessionVersion: 0,
-      } as JWT,
+      },
       secret: SECRET,
     }),
   },

@@ -6,7 +6,7 @@ import {
 import { anyPreservationPending } from "@linkwarden/lib/formatStats";
 import { PRESERVATION_POLL_INTERVAL } from "./links";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSession } from "next-auth/react";
+import { useSession } from "./session";
 
 const useDashboardData = (auth?: MobileAuth) => {
   let status: "loading" | "authenticated" | "unauthenticated";

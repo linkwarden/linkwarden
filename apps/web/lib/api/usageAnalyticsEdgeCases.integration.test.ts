@@ -11,7 +11,7 @@ import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { gunzipSync } from "node:zlib";
 import crypto from "crypto";
-import { encode, JWT } from "next-auth/jwt";
+import { encodeLegacyToken } from "./auth/legacyToken";
 
 // The real posthog-node client, pointed at a local server. Only the batching
 // and retry timings are shortened.
@@ -143,13 +143,13 @@ const createUser = async (data: Record<string, unknown> = {}) => {
 
 const signedIn = async (userId: number): Promise<Request> => ({
   cookies: {
-    [COOKIE]: await encode({
+    [COOKIE]: await encodeLegacyToken({
       token: {
         id: userId,
         sub: userId,
         sessionId: crypto.randomUUID(),
         sessionVersion: 0,
-      } as JWT,
+      },
       secret: SECRET,
     }),
   },
