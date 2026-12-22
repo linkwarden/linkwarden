@@ -13,7 +13,9 @@ const emailEnabled =
 
 export default async function updateUserById(
   userId: number,
-  body: AccountSettings
+  body: AccountSettings,
+  // The web session making the change, which stays signed in after a password change
+  currentSessionId?: string
 ) {
   const dataValidation = UpdateUserSchema().safeParse(body);
 
@@ -68,33 +70,14 @@ export default async function updateUserById(
     };
   }
 
-  // Avatar Settings
+  // Avatar Settings (the file itself changes once the save goes through)
 
-  if (
-    data.image?.startsWith("data:image/jpeg;base64") &&
-    data.image.length < 1572864
-  ) {
-    try {
-      const base64Data = data.image.replace(/^data:image\/jpeg;base64,/, "");
-
-      createFolder({ filePath: `uploads/avatar` });
-
-      await createFile({
-        filePath: `uploads/avatar/${userId}.jpg`,
-        data: base64Data,
-        isBase64: true,
-      });
-    } catch (err) {
-      console.log("Error saving image:", err);
-    }
-  } else if (data.image?.length && data.image?.length >= 1572864) {
+  if (data.image?.length && data.image.length >= 1572864) {
     console.log("A file larger than 1.5MB was uploaded.");
     return {
       response: "A file larger than 1.5MB was uploaded.",
       status: 400,
     };
-  } else if (data.image == "") {
-    removeFile({ filePath: `uploads/avatar/${userId}.jpg` });
   }
 
   // Email Settings
@@ -140,19 +123,7 @@ export default async function updateUserById(
       };
     }
 
-    const passwordCheck = await checkPassword(
-      user.id,
-      user.password,
-      data.password
-    );
-
-    if (passwordCheck.status === "too_many_attempts")
-      return {
-        response: passwordCheck.response,
-        status: 429,
-      };
-
-    if (passwordCheck.status === "incorrect") {
+    if (!checkPassword(user.password, data.password)) {
       return {
         response: "Password is incorrect.",
         status: 400,
@@ -184,18 +155,7 @@ export default async function updateUserById(
       };
 
     if (!isCreatingPassword && user?.password && data.oldPassword) {
-      const passwordCheck = await checkPassword(
-        user.id,
-        user.password,
-        data.oldPassword
-      );
-
-      if (passwordCheck.status === "too_many_attempts")
-        return {
-          response: passwordCheck.response,
-          status: 429,
-        };
-      else if (passwordCheck.status === "incorrect")
+      if (!checkPassword(user.password, data.oldPassword))
         return {
           response: "Old password is incorrect.",
           status: 400,
@@ -219,8 +179,11 @@ export default async function updateUserById(
       status: 400,
     };
 
+  // An invited member sets their first password with "password" when they
+  // sign up, and keeps none until then
   const setsPassword =
-    isInvited || (data.newPassword && data.newPassword !== "");
+    (isInvited && !!data.password) ||
+    (data.newPassword && data.newPassword !== "");
 
   const saltRounds = 10;
   const newHashedPassword = bcrypt.hashSync(
@@ -228,6 +191,8 @@ export default async function updateUserById(
     saltRounds
   );
 
+  // A field left out of the body keeps its stored value, since some saves
+  // (like one section of the preference settings) send only what they change
   const updatedUser = await prisma.user.update({
     where: {
       id: userId,
@@ -236,31 +201,36 @@ export default async function updateUserById(
       name: data.name,
       username: data.username,
       image:
-        data.image && data.image.startsWith("http")
-          ? data.image
-          : data.image
-            ? `uploads/avatar/${userId}.jpg`
-            : "",
+        data.image === undefined
+          ? undefined
+          : data.image && data.image.startsWith("http")
+            ? data.image
+            : data.image
+              ? `uploads/avatar/${userId}.jpg`
+              : "",
       collectionOrder: data.collectionOrder?.filter(
         (value, index, self) => self.indexOf(value) === index
       ),
       aiTaggingMethod: data.aiTaggingMethod,
       aiPredefinedTags: data.aiPredefinedTags,
       aiTagExistingLinks: data.aiTagExistingLinks,
-      locale: i18n.locales.includes(data.locale || "") ? data.locale : "en",
+      locale:
+        data.locale === undefined
+          ? undefined
+          : i18n.locales.includes(data.locale)
+            ? data.locale
+            : "en",
       archiveAsScreenshot: data.archiveAsScreenshot,
       archiveAsMonolith: data.archiveAsMonolith,
       archiveAsPDF: data.archiveAsPDF,
       archiveAsReadable: data.archiveAsReadable,
       archiveAsWaybackMachine: data.archiveAsWaybackMachine,
+      hideCookieBannersAndAds: data.hideCookieBannersAndAds,
       linksRouteTo: data.linksRouteTo,
       preventDuplicateLinks: data.preventDuplicateLinks,
       referredBy:
         !user?.referredBy && data.referredBy ? data.referredBy : undefined,
       password: setsPassword ? newHashedPassword : undefined,
-      // A new password starts with no wrong attempts
-      passwordRetries: setsPassword ? 0 : undefined,
-      passwordRetryAt: setsPassword ? null : undefined,
     },
     include: {
       subscriptions: true,
@@ -273,8 +243,27 @@ export default async function updateUserById(
     },
   });
 
+  if (data.image?.startsWith("data:image/jpeg;base64")) {
+    try {
+      const base64Data = data.image.replace(/^data:image\/jpeg;base64,/, "");
+
+      createFolder({ filePath: `uploads/avatar` });
+
+      await createFile({
+        filePath: `uploads/avatar/${userId}.jpg`,
+        data: base64Data,
+        isBase64: true,
+      });
+    } catch (err) {
+      console.log("Error saving image:", err);
+    }
+  } else if (data.image == "") {
+    removeFile({ filePath: `uploads/avatar/${userId}.jpg` });
+  }
+
   // A changed password signs out every session and revokes every access token
-  if (data.newPassword && user?.password) await revokeUserSessions(userId);
+  if (data.newPassword && user?.password)
+    await revokeUserSessions(userId, currentSessionId);
 
   const {
     password,

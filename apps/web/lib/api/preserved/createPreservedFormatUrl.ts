@@ -1,12 +1,17 @@
 import crypto from "crypto";
-import { decode, encode, JWT } from "next-auth/jwt";
+import { getAuthSecret } from "@/lib/api/auth/config";
+import {
+  LegacyToken,
+  decodeLegacyToken,
+  encodeLegacyToken,
+} from "@/lib/api/auth/legacyToken";
 import getSuffixFromFormat from "@/lib/shared/getSuffixFromFormat";
 import { ArchivedFormat } from "@linkwarden/types/global";
 
 export const PRESERVED_FORMAT_SCOPE = "preserved-format";
 export const PRESERVED_FORMAT_TOKEN_TTL_SECONDS = 300;
 
-export type PreservedFormatToken = JWT & {
+export type PreservedFormatToken = LegacyToken & {
   scope: typeof PRESERVED_FORMAT_SCOPE;
   linkId: number;
   filePath: string;
@@ -16,15 +21,17 @@ export type PreservedFormatToken = JWT & {
 };
 
 const getPreservedTokenSecret = () => {
-  if (!process.env.NEXTAUTH_SECRET) {
-    throw new Error("NEXTAUTH_SECRET is not configured.");
+  const secret = getAuthSecret();
+
+  if (!secret) {
+    throw new Error("AUTH_SECRET is not configured.");
   }
 
-  return process.env.NEXTAUTH_SECRET;
+  return secret;
 };
 
 const isPreservedFormatToken = (
-  token: JWT | null
+  token: LegacyToken | null
 ): token is PreservedFormatToken => {
   const suffix =
     typeof token?.format === "number" ? getSuffixFromFormat(token.format) : null;
@@ -63,7 +70,7 @@ export default async function createPreservedFormatUrl({
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const token = await encode({
+  const token = await encodeLegacyToken({
     secret: getPreservedTokenSecret(),
     maxAge: PRESERVED_FORMAT_TOKEN_TTL_SECONDS,
     token: {
@@ -84,10 +91,7 @@ export default async function createPreservedFormatUrl({
 }
 
 export async function decodePreservedFormatToken(token: string) {
-  const decoded = await decode({
-    token,
-    secret: getPreservedTokenSecret(),
-  }).catch(() => null);
+  const decoded = await decodeLegacyToken(token);
 
   if (!isPreservedFormatToken(decoded)) {
     return null;

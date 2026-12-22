@@ -90,6 +90,46 @@ describe("/api/v1/preserved/view", () => {
     expect(state.sentBody).toBe("<html>ok</html>");
   });
 
+  it("sends HTML as UTF-8 only when it is, leaving other encodings to the file's <meta charset>", async () => {
+    vi.mocked(decodePreservedFormatToken).mockResolvedValue({
+      scope: "preserved-format",
+      linkId: 11,
+      filePath: "archives/7/11.html",
+      format: ArchivedFormat.monolith,
+      iat: 100,
+      exp: Math.floor(Date.now() / 1000) + 60,
+    } as any);
+
+    const contentTypeFor = async (file: Buffer) => {
+      vi.mocked(readFile).mockResolvedValue({
+        file,
+        contentType: "text/html",
+        status: 200,
+      } as any);
+      const { res, state } = createMockResponse();
+      await handler(
+        {
+          method: "GET",
+          query: { token: "abc" },
+          headers: { host: "content.example.com" },
+        } as any,
+        res
+      );
+      expect(state.statusCode).toBe(200);
+      expect(state.headers.get("Content-Security-Policy")).toBe("sandbox");
+      return state.headers.get("Content-Type");
+    };
+
+    expect(await contentTypeFor(Buffer.from("<p>Café ✓ 日本</p>"))).toBe(
+      "text/html; charset=utf-8"
+    );
+    expect(
+      await contentTypeFor(
+        Buffer.from('<meta charset="windows-1252"><p>Caf\xe9</p>', "latin1")
+      )
+    ).toBe("text/html");
+  });
+
   it("rejects requests on the wrong host", async () => {
     const { res, state } = createMockResponse();
     await handler(

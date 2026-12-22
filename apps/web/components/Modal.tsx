@@ -4,6 +4,7 @@ import ClickAwayHandler from "@/components/ClickAwayHandler";
 import { Drawer } from "vaul";
 import useWindowDimensions from "@/hooks/useWindowDimensions";
 import { Button } from "@/components/ui/button";
+import { PortalContainerContext } from "@/components/ui/portal-container";
 
 type Props = {
   toggleModal: Function;
@@ -21,6 +22,8 @@ export default function Modal({
   hideCloseButton,
 }: Props) {
   const [drawerIsOpen, setDrawerIsOpen] = React.useState(true);
+  const [drawerContent, setDrawerContent] =
+    React.useState<HTMLDivElement | null>(null);
   const { width } = useWindowDimensions();
 
   useEffect(() => {
@@ -44,7 +47,10 @@ export default function Modal({
       >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 bg-black/40 z-40" />
-          <Drawer.Content className="flex flex-col rounded-t-xl h-[90%] mt-24 fixed bottom-0 left-0 right-0 z-50">
+          <Drawer.Content
+            ref={setDrawerContent}
+            className="flex flex-col rounded-t-xl h-[90%] mt-24 fixed bottom-0 left-0 right-0 z-50"
+          >
             <div
               className="p-4 bg-base-100 rounded-t-xl flex-1 border-neutral-content border-t overflow-y-auto"
               data-testid="mobile-modal-container"
@@ -54,7 +60,9 @@ export default function Modal({
                 data-testid="mobile-modal-slider"
               />
 
-              {children}
+              <PortalContainerContext.Provider value={drawerContent}>
+                {children}
+              </PortalContainerContext.Provider>
             </div>
           </Drawer.Content>
         </Drawer.Portal>

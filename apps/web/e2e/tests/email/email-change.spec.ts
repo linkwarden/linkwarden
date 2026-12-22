@@ -148,4 +148,61 @@ test.describe("Changing the email", { tag: "@email-change" }, () => {
       unverifiedNewEmail: null,
     });
   });
+
+  test("A refused email change keeps the old avatar", async ({ page }) => {
+    const email = uniqueEmail("avatar");
+    await verifiedAccount(email);
+    const { id, username } = await prisma.user.findUniqueOrThrow({
+      where: { email },
+    });
+    await signInInPage(page, email);
+
+    const [red, blue] = await page.evaluate(() =>
+      ["#c0392b", "#1f4e9c"].map((color) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 16;
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = color;
+        context.fillRect(0, 0, 16, 16);
+        return canvas.toDataURL("image/jpeg");
+      })
+    );
+    const setUp = await page.request.put(`/api/v1/users/${id}`, {
+      data: { username, email, image: red },
+    });
+    expect(setUp.ok()).toBeTruthy();
+    const avatarFile = async () =>
+      (await page.request.get(`/api/v1/avatar/${id}`)).body();
+    const before = await avatarFile();
+
+    await openAccountSettings(page);
+    await page.getByRole("button", { name: /Edit$/ }).click();
+    await page.locator("#upload-photo").setInputFiles({
+      name: "blue.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(blue.split(",")[1], "base64"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.locator('img[src^="data:image/jpeg"]')).toBeVisible();
+
+    await emailInput(page).fill(uniqueEmail("avatar-changed"));
+    await saveButton(page).click();
+    await page.locator('input[type="password"]').fill("Wrong-passw0rd");
+    const refused = page.waitForResponse(
+      (res) =>
+        res.url().endsWith(`/api/v1/users/${id}`) &&
+        res.request().method() === "PUT"
+    );
+    await page.getByRole("button", { name: "Confirm" }).click();
+    expect((await refused).status()).toBe(400);
+    await expect(page.getByText("Password is incorrect.")).toBeVisible();
+
+    expect((await avatarFile()).toString("base64")).toBe(
+      before.toString("base64")
+    );
+    expect(await account(id)).toMatchObject({
+      email,
+      image: `uploads/avatar/${id}.jpg`,
+    });
+  });
 });

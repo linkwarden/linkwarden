@@ -3,6 +3,7 @@ import { delay } from "@linkwarden/lib/utils";
 import { prisma } from "@linkwarden/prisma";
 import getLinkBatch from "../lib/getLinkBatch";
 import { MEILI_INDEX_VERSION } from "@linkwarden/lib/constants";
+import { linksToIndexWhere } from "@linkwarden/lib/linksToIndex";
 
 const takeCount = Number(process.env.INDEX_TAKE_COUNT || "") || 50;
 
@@ -60,6 +61,7 @@ async function setupLinksIndexSchema() {
     .updateFilterableAttributes([
       "collectionOwnerId",
       "collectionMemberIds",
+      "collectionId",
       "collectionName",
       "tags",
       "pinnedBy",
@@ -92,6 +94,29 @@ async function setupLinksIndexSchema() {
       console.error("\x1b[34m%s\x1b[0m", `Error indexing links:`, err);
     });
 
+  // Meilisearch's default order with "attribute" moved ahead of "proximity", so a
+  // link whose title has the words beats one whose page text has them closer
+  // together. Changing the ranking rules doesn't make Meilisearch reindex.
+  const updateRankingRules = await meiliClient
+    .index("links")
+    .updateRankingRules([
+      "words",
+      "typo",
+      "attribute",
+      "proximity",
+      "sort",
+      "exactness",
+    ]);
+
+  await meiliClient
+    .index("links")
+    .waitForTask(updateRankingRules.taskUid, {
+      timeOutMs: Number(process.env.MEILI_TIMEOUT) || 1000000,
+    })
+    .catch((err) => {
+      console.error("\x1b[34m%s\x1b[0m", `Error indexing links:`, err);
+    });
+
   // if (process.env.NODE_ENV !== "production") await clearIndexes(); // For development/debugging purposes ONLY! This function clears all the indexes and you'll have to reindex everything...
 }
 
@@ -102,45 +127,13 @@ export async function startIndexing(interval = 10) {
 
   console.log("\x1b[34m%s\x1b[0m", "Starting link indexing...");
 
-  const TRIAL_PERIOD_DAYS = process.env.NEXT_PUBLIC_TRIAL_PERIOD_DAYS || 14;
-  const REQUIRE_CC = process.env.NEXT_PUBLIC_REQUIRE_CC === "true";
-
   while (true) {
+    // Shared with the "left" count below, so it only counts links this worker
+    // is going to index.
+    const where = linksToIndexWhere();
+
     const links = await getLinkBatch({
-      where: {
-        AND: [
-          {
-            OR: [
-              { indexVersion: { not: MEILI_INDEX_VERSION } },
-              { indexVersion: null },
-            ],
-          },
-          {
-            ...(process.env.STRIPE_SECRET_KEY
-              ? {
-                  createdBy: {
-                    OR: [
-                      { subscriptions: { is: { active: true } } },
-                      { parentSubscription: { is: { active: true } } },
-                      ...(REQUIRE_CC
-                        ? []
-                        : [
-                            {
-                              createdAt: {
-                                gte: new Date(
-                                  new Date().getTime() -
-                                    Number(TRIAL_PERIOD_DAYS) * 86400000
-                                ),
-                              },
-                            },
-                          ]),
-                    ],
-                  },
-                }
-              : {}),
-          },
-        ],
-      },
+      where,
       take: takeCount,
       include: {
         collection: {
@@ -221,14 +214,7 @@ export async function startIndexing(interval = 10) {
         data: { indexVersion: MEILI_INDEX_VERSION },
       });
 
-    const indexesLeft = await prisma.link.count({
-      where: {
-        OR: [
-          { indexVersion: { not: MEILI_INDEX_VERSION } },
-          { indexVersion: null },
-        ],
-      },
-    });
+    const indexesLeft = await prisma.link.count({ where });
 
     console.log(
       "\x1b[34m%s\x1b[0m",

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import s3Client from "./s3Client";
+import { storageFolder } from "./storageFolder";
 
 export async function createFile({
   filePath,
@@ -47,13 +48,7 @@ export async function createFile({
       return false;
     }
   } else {
-    const storagePath = process.env.STORAGE_FOLDER || "data";
-    const creationPath = path.join(
-      process.cwd(),
-      "../..",
-      storagePath,
-      filePath
-    );
+    const creationPath = path.join(storageFolder(), filePath);
 
     try {
       await fs.mkdir(path.dirname(creationPath), { recursive: true });

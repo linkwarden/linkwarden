@@ -1,15 +1,16 @@
 import { Button } from "@/components/ui/button";
 import TextInput from "@/components/TextInput";
 import CenteredForm from "@/components/CenteredForm";
-import { signIn } from "next-auth/react";
+import { signInWithCredentials, signInWithProvider } from "@/lib/client/auth";
 import Link from "next/link";
-import React, { useState, FormEvent } from "react";
+import { useRouter } from "next/router";
+import React, { useState, FormEvent, useEffect } from "react";
 import { toast } from "react-hot-toast";
 import { getLogins } from "./api/v1/logins";
 import { GetServerSideProps, InferGetServerSidePropsType } from "next";
 import { serverSideTranslations } from "next-i18next/serverSideTranslations";
 import { i18n } from "next-i18next.config";
-import { getToken } from "next-auth/jwt";
+import getTokenFromRequest from "@/lib/api/getTokenFromRequest";
 import { prisma } from "@linkwarden/prisma";
 import { useTranslation } from "next-i18next";
 import { Separator } from "@/components/ui/separator";
@@ -21,10 +22,27 @@ interface FormData {
   password: string;
 }
 
+// Where sign-ins that couldn't finish (SSO, invitation links) send people
+const loginErrorMessages: Record<string, string> = {
+  Verification: "login_error_link_expired",
+  AccessDenied: "login_error_access_denied",
+  signup_disabled: "login_error_signup_disabled",
+  account_not_linked: "login_error_account_not_linked",
+  unable_to_link_account: "login_error_account_not_linked",
+};
+
 export default function Login({
   availableLogins,
 }: InferGetServerSidePropsType<typeof getServerSideProps>) {
   const { t } = useTranslation();
+  const router = useRouter();
+
+  useEffect(() => {
+    const error = router.query.error;
+
+    if (typeof error === "string")
+      toast.error(t(loginErrorMessages[error] ?? "login_error"));
+  }, [router.query.error]);
 
   const { data: config } = useConfig();
 
@@ -45,10 +63,9 @@ export default function Login({
 
       const load = toast.loading(t("authenticating"));
 
-      const res = await signIn("credentials", {
+      const res = await signInWithCredentials({
         username: form.username,
         password: form.password,
-        redirect: false,
       });
 
       toast.dismiss(load);
@@ -64,11 +81,10 @@ export default function Login({
   }
 
   async function verifyEmailCode(code: string) {
-    const res = await signIn("credentials", {
+    const res = await signInWithCredentials({
       username: form.username,
       password: form.password,
       code,
-      redirect: false,
     });
 
     if (!res?.ok) toast.error(res?.error || t("invalid_credentials"));
@@ -79,9 +95,11 @@ export default function Login({
 
     const load = toast.loading(t("authenticating"));
 
-    await signIn(method, {});
+    const res = await signInWithProvider(method);
 
     toast.dismiss(load);
+
+    if (!res.ok) toast.error(t("login_error"));
 
     setSubmitLoader(false);
   }
@@ -137,10 +155,9 @@ export default function Login({
                         username: config?.DEMO_USERNAME as string,
                         password: config?.DEMO_PASSWORD as string,
                       });
-                      const res = await signIn("credentials", {
-                        username: config?.DEMO_USERNAME,
-                        password: config?.DEMO_PASSWORD,
-                        redirect: false,
+                      const res = await signInWithCredentials({
+                        username: config?.DEMO_USERNAME as string,
+                        password: config?.DEMO_PASSWORD as string,
                       });
 
                       toast.dismiss(load);
@@ -293,7 +310,7 @@ const getServerSideProps: GetServerSideProps = async (ctx) => {
   const acceptLanguageHeader = ctx.req.headers["accept-language"];
   const availableLanguages = i18n.locales;
 
-  const token = await getToken({ req: ctx.req });
+  const token = await getTokenFromRequest(ctx.req);
 
   if (token) {
     const user = await prisma.user.findUnique({

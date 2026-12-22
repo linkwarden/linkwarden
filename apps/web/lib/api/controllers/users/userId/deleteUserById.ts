@@ -48,19 +48,7 @@ export default async function deleteUserById(
       // own account without re-entering their password.
       if (!bypassPassword) {
         if (user.password) {
-          const passwordCheck = await checkPassword(
-            user.id,
-            user.password,
-            body.password
-          );
-
-          if (passwordCheck.status === "too_many_attempts")
-            return {
-              response: passwordCheck.response,
-              status: 429,
-            };
-
-          if (passwordCheck.status === "incorrect") {
+          if (!checkPassword(user.password, body.password)) {
             return {
               response: "Invalid credentials.",
               status: 401,
@@ -257,6 +245,14 @@ export default async function deleteUserById(
             console.log(err);
           }
         }
+
+        // Take everyone with a seat on their subscription off it here instead
+        // of leaving it to the database, so those accounts show as changed now.
+        // The worker's index cleanup goes by that to give them their 30 days.
+        await prisma.user.updateMany({
+          where: { parentSubscription: { is: { userId: queryId } } },
+          data: { parentSubscriptionId: null },
+        });
 
         // Finally, delete the user
         await prisma.user.delete({

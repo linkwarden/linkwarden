@@ -1,15 +1,14 @@
 import { NextApiRequest } from "next";
-import { JWT } from "next-auth/jwt";
-import getTokenFromRequest from "./getTokenFromRequest";
+import getTokenFromRequest, { AuthToken } from "./getTokenFromRequest";
 import isTokenRevoked from "./isTokenRevoked";
 
 type Props = {
-  req: NextApiRequest;
+  req: Pick<NextApiRequest, "headers" | "cookies">;
 };
 
 export default async function verifyToken({
   req,
-}: Props): Promise<JWT | string> {
+}: Props): Promise<AuthToken | string> {
   const token = await getTokenFromRequest(req);
   const userId = token?.id;
 
@@ -21,7 +20,7 @@ export default async function verifyToken({
     return "Your session has expired, please log in again.";
   }
 
-  if (await isTokenRevoked(token)) {
+  if (token.source === "legacy" && (await isTokenRevoked(token))) {
     return "Your session has expired, please log in again.";
   }
 

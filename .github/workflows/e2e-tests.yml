@@ -39,7 +39,12 @@ jobs:
       DATABASE_URL: postgresql://postgres:password@localhost:5432/linkwarden
       NEXTAUTH_SECRET: very_sensitive_secret
       NEXTAUTH_URL: http://127.0.0.1:3000/api/v1/auth
+      # The tests sign in many times a second, all from one address
+      DISABLE_AUTH_RATE_LIMIT: "true"
       E2E_BASE_URL: http://127.0.0.1:3000
+      # Where the server, started from apps/web, keeps local files, for the
+      # tests that check them on disk
+      E2E_STORAGE_DIR: ${{ github.workspace }}/data
       TEST_USERNAME: test-user
       TEST_PASSWORD: password
 

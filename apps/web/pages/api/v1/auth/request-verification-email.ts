@@ -1,5 +1,6 @@
 import { sendEmailVerificationCode } from "@/lib/api/emailVerificationCode";
 import { prisma } from "@linkwarden/prisma";
+import { getAuthSecret } from "@/lib/api/auth/config";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 const emailEnabled =
@@ -12,7 +13,7 @@ export default async function requestVerificationEmail(
   if (req.method !== "POST")
     return res.status(405).json({ response: "Method not allowed." });
 
-  if (!emailEnabled || !process.env.NEXTAUTH_SECRET)
+  if (!emailEnabled || !getAuthSecret())
     return res.status(400).json({ response: "Email is not configured." });
 
   // People can log in with their username too, so accept one here as well

@@ -32,6 +32,8 @@ function LinkTypeBadge({
         return "bi-file-earmark-pdf";
       case "image":
         return "bi-file-earmark-image";
+      case "monolith":
+        return "bi-filetype-html";
       default:
         return "bi-link-45deg";
     }
@@ -54,7 +56,9 @@ function LinkTypeBadge({
   ) : (
     <div className="flex gap-1 item-center select-none text-neutral duration-100 max-w-full w-fit">
       <i className={typeIcon() + ` text-md leading-none`}></i>
-      <p className="text-xs truncate">{link.type}</p>
+      <p className="text-xs truncate">
+        {link.type === "monolith" ? "html" : link.type}
+      </p>
     </div>
   );
 }

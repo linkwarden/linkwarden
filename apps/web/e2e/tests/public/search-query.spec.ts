@@ -1,6 +1,7 @@
 import { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "../../index";
 import { auth, createCollection, createUser, TestUser } from "@/e2e/data/api";
+import { Sort } from "@linkwarden/types/global";
 
 const unique = () =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -108,6 +109,39 @@ test.describe("Search query", () => {
     ).toHaveCount(0);
   });
 
+  test("The search modal keeps the query after searching", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createUser(request, "searcher");
+    const collection = await createCollection(request, owner);
+    const query = 'rust "error handling" 100%';
+    await createNamedLink(request, owner, collection.id, "Rust notes");
+    await login(page, owner);
+
+    const box = page.getByPlaceholder("Search for Links");
+    await page.getByRole("button", { name: "Search for Links" }).click();
+    await box.fill(query);
+    await box.press("Enter");
+    await expect(page).toHaveURL("/search?q=" + encodeURIComponent(query));
+    await expect(box).toHaveCount(0);
+
+    // Opening it again on the results shows what was searched, ready to change
+    await page.getByRole("button", { name: "Search for Links" }).click();
+    await expect(box).toHaveValue(query);
+    await expect(box).toBeFocused();
+    await page.keyboard.type(" OR go");
+    await box.press("Enter");
+    await expect(page).toHaveURL(
+      "/search?q=" + encodeURIComponent(query + " OR go")
+    );
+
+    // Anywhere else it starts empty
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Search for Links" }).click();
+    await expect(box).toHaveValue("");
+  });
+
   test("A public collection search uses the query as typed, % included", async ({
     page,
     request,
@@ -146,5 +180,53 @@ test.describe("Search query", () => {
     await expect(page.getByText("Code A sample", { exact: true })).toHaveCount(
       0
     );
+  });
+
+  test("Search results come in best match order until another sort is picked", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createUser(request, "searcher");
+    const collection = await createCollection(request, owner);
+    await createNamedLink(request, owner, collection.id, "Sort probe alpha");
+    await createNamedLink(request, owner, collection.id, "Sort probe beta");
+    await login(page, owner);
+
+    // The sort the next search request asks for
+    const nextSearchSort = () =>
+      page
+        .waitForRequest(
+          (req) =>
+            req.url().includes("/api/v1/search?") &&
+            req.url().includes("searchQueryString=")
+        )
+        .then((req) => new URL(req.url()).searchParams.get("sort"));
+
+    const first = nextSearchSort();
+    await page.goto("/search?q=" + encodeURIComponent("sort probe"));
+    expect(await first).toBe(String(Sort.BestMatch));
+    await expect(
+      page.getByText("Sort probe alpha", { exact: true }).first()
+    ).toBeVisible();
+
+    await page.locator("button:has(i.bi-chevron-expand)").click();
+    await expect(
+      page.getByRole("menuitemradio", { name: "Best Match" })
+    ).toHaveAttribute("aria-checked", "true");
+    await expect(
+      page.getByRole("menuitemradio", { name: "Custom Order" })
+    ).toHaveCount(0);
+
+    const picked = nextSearchSort();
+    await page.getByRole("menuitemradio", { name: "Name (A-Z)" }).click();
+    expect(await picked).toBe(String(Sort.NameAZ));
+
+    // The pick holds for the next search, and other lists keep their own sort.
+    const again = nextSearchSort();
+    await page.goto("/search?q=" + encodeURIComponent("probe"));
+    expect(await again).toBe(String(Sort.NameAZ));
+    expect(
+      await page.evaluate(() => localStorage.getItem("linkSort"))
+    ).toBeNull();
   });
 });

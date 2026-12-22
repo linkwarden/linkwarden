@@ -1,4 +1,5 @@
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "@linkwarden/router/session";
+import { signOut } from "@/lib/client/auth";
 import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { useRouter } from "next/router";
@@ -6,7 +7,7 @@ import CenteredForm from "@/components/CenteredForm";
 import { Plan } from "@linkwarden/types/global";
 import { Button } from "@/components/ui/button";
 import getServerSideProps from "@/lib/client/getServerSideProps";
-import { Trans, useTranslation } from "next-i18next";
+import { useTranslation } from "next-i18next";
 import { useUser } from "@linkwarden/router/user";
 import { cn } from "@/lib/utils";
 import {
@@ -33,6 +34,7 @@ export default function Subscribe() {
 
   const TRIAL_PERIOD_DAYS = config?.TRIAL_PERIOD_DAYS || 14;
   const REQUIRE_CC = Boolean(config?.REQUIRE_CC);
+  const isCardTrial = REQUIRE_CC && user?.subscription?.provider === undefined;
 
   const [daysLeft, setDaysLeft] = useState<number>(0);
 
@@ -70,34 +72,18 @@ export default function Subscribe() {
 
   return (
     <CenteredForm
-      header={t("subscribe_title")}
-      className="bg-gradient-to-b from-[#289DF220] to-transparent"
-      text={
-        REQUIRE_CC && user?.subscription?.provider === undefined
-          ? `Start with a ${TRIAL_PERIOD_DAYS}-day free trial, cancel anytime!`
+      header={
+        isCardTrial
+          ? t("start_free_trial_days", { count: Number(TRIAL_PERIOD_DAYS) })
           : !REQUIRE_CC && daysLeft > 0
-            ? `You have ${daysLeft} ${
-                daysLeft === 1 ? "day" : "days"
-              } left in your free trial.`
-            : "Your free trial has ended, subscribe to continue."
+            ? daysLeft === 1
+              ? t("free_trial_days_left_singular")
+              : t("free_trial_days_left_plural", { count: daysLeft })
+            : t("free_trial_ended")
       }
+      className="bg-gradient-to-b from-[#289DF220] to-transparent"
     >
       <div className="mx-auto flex flex-col gap-3 justify-between max-w-[30rem] min-w-80 w-full">
-        <div>
-          <p>
-            <Trans
-              i18nKey="subscribe_desc"
-              components={[
-                <a
-                  className="font-semibold"
-                  href="mailto:support@linkwarden.app"
-                  key={0}
-                />,
-              ]}
-            />
-          </p>
-        </div>
-
         <div className="flex gap-3 border border-solid border-neutral-content w-full mx-auto p-1 rounded-xl relative">
           <button
             onClick={() => setPlan(Plan.monthly)}
@@ -120,7 +106,7 @@ export default function Subscribe() {
           >
             <p>{t("yearly")}</p>
           </button>
-          <div className="absolute -top-3 -right-4 px-1 bg-red-600 text-sm text-white rounded-md rotate-[22deg]">
+          <div className="absolute -top-3 -right-4 px-1 bg-red-600 text-sm text-white rounded-md">
             {t("discount_percent", {
               percent: 25,
             })}
@@ -137,7 +123,9 @@ export default function Subscribe() {
             {plan === Plan.monthly ? t("billed_monthly") : t("billed_yearly")}
           </p>
 
-          {REQUIRE_CC || daysLeft > 0 ? (
+          <p className="text-xs">{t("plus_tax")}</p>
+
+          {/* {REQUIRE_CC || daysLeft > 0 ? (
             <fieldset className="w-full max-h-fit flex-col flex gap-2 px-4 pb-4 pt-2 rounded-xl border border-neutral-content">
               <legend className="w-fit font-extralight px-2 border border-neutral-content rounded-xl text-xl">
                 {t("total")}
@@ -158,8 +146,10 @@ export default function Subscribe() {
             </fieldset>
           ) : (
             <p className="text-xs">{t("plus_tax")}</p>
-          )}
+          )} */}
         </div>
+
+        {isCardTrial && <p>{t("payment_upfront_reason")}</p>}
 
         <div
           className={cn(

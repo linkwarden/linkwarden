@@ -57,6 +57,9 @@ jobs:
               const isBlank = labels.length === 0;
               if (!isBlank && !labels.some((label) => labelsToClose.includes(label))) continue;
 
+              // Todo, In progress and In review are planned work. Older issues have no status.
+              if (issue.status && issue.status.name !== 'Backlog') continue;
+
               // Comments, edits, label changes and reopening all move updated_at
               const lastActivity = new Date(issue.updated_at);
               if (!(lastActivity < cutoffDate)) continue;

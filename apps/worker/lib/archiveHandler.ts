@@ -1,4 +1,4 @@
-import { Browser } from "playwright";
+import { Browser, Page } from "playwright";
 import { prisma } from "@linkwarden/prisma";
 import sendToWayback from "./preservationScheme/sendToWayback";
 import { AiTaggingMethod } from "@linkwarden/prisma/client";
@@ -7,7 +7,16 @@ import { createFolder, readFile, removeFiles } from "@linkwarden/filesystem";
 import handleMonolith from "./preservationScheme/handleMonolith";
 import handleReadability from "./preservationScheme/handleReadability";
 import handleArchivePreview from "./preservationScheme/handleArchivePreview";
-import handleScreenshotAndPdf from "./preservationScheme/handleScreenshotAndPdf";
+import handleScreenshotAndPdf, {
+  autoScroll,
+} from "./preservationScheme/handleScreenshotAndPdf";
+import keepDisplayedImages from "./preservationScheme/keepDisplayedImages";
+import clearCookieBanners from "./preservationScheme/clearCookieBanners";
+import {
+  getAdBlocker,
+  hideAds,
+  removeAdElements,
+} from "./preservationScheme/hideAds";
 import imageHandler from "./preservationScheme/imageHandler";
 import pdfHandler from "./preservationScheme/pdfHandler";
 import { LinkWithCollectionOwnerAndTags } from "@linkwarden/types/global";
@@ -64,6 +73,12 @@ export default async function archiveHandler(
     return;
   }
 
+  // Cookie banners are cleared and ads hidden if the owner wants that, except
+  // on a page the user uploaded (see below). The ad lists are downloaded the
+  // first time they're needed, which doesn't count against the browser's time.
+  const hideCookieBannersAndAds = user?.hideCookieBannersAndAds ?? true;
+  const adBlocker = hideCookieBannersAndAds ? await getAdBlocker() : null;
+
   const abortController = new AbortController();
   let timeoutId: NodeJS.Timeout | undefined;
 
@@ -82,6 +97,10 @@ export default async function archiveHandler(
   const context = await browser.newContext(contextOptions);
   await protectPageRequests(context);
   const page = await context.newPage();
+  // Ads are hidden as frames load, so from before the page opens, unless an
+  // uploaded copy may be shown instead
+  const mayShowUpload = Boolean(link.monolith?.endsWith(".html"));
+  if (adBlocker && !mayShowUpload) hideAds(page, adBlocker);
 
   createFolder({ filePath: `archives/preview/${link.collectionId}` });
   createFolder({ filePath: `archives/${link.collectionId}` });
@@ -132,12 +151,15 @@ export default async function archiveHandler(
         } else if (link.url) {
           await page.goto(link.url, { waitUntil: "domcontentloaded" });
 
+          let showingUpload = false;
+
           // Handle Monolith being sent in beforehand while making sure other values line up
           if (link.monolith?.endsWith(".html")) {
             // Use Monolith content instead of page
             const file = await readFile(link.monolith);
 
             if (file.contentType == "text/html") {
+              showingUpload = true;
               const fileContent = file.file;
 
               if (typeof fileContent === "string") {
@@ -150,6 +172,23 @@ export default async function archiveHandler(
                 });
               }
             }
+          }
+
+          const cleanUp = hideCookieBannersAndAds && !showingUpload;
+
+          // The uploaded copy couldn't be read, so the live page is used
+          if (cleanUp && adBlocker && mayShowUpload) hideAds(page, adBlocker);
+
+          // Before each capture, since pages keep adding ads as they load and
+          // scroll
+          const removeAds = async () => {
+            if (cleanUp && adBlocker) await removeAdElements(page, adBlocker);
+          };
+
+          await waitForPageToSettle(page);
+
+          if (cleanUp && (await clearCookieBanners(page))) {
+            await waitForPageToSettle(page);
           }
 
           const metaDescription = await page.evaluate(() => {
@@ -166,6 +205,7 @@ export default async function archiveHandler(
             },
           });
 
+          await removeAds();
           const content = await page.content();
 
           // Preview
@@ -175,25 +215,39 @@ export default async function archiveHandler(
           if (archivalSettings.archiveAsReadable && !link.readable)
             await handleReadability(content, link);
 
-          // Screenshot/PDF
-          if (
+          const archiveScreenshotOrPdf =
             (archivalSettings.archiveAsScreenshot && !link.image) ||
-            (archivalSettings.archiveAsPDF && !link.pdf)
-          ) {
+            (archivalSettings.archiveAsPDF && !link.pdf);
+          const archiveMonolith =
+            archivalSettings.archiveAsMonolith && !link.monolith && link.url;
+
+          // Images and sections that only load once scrolled to
+          if (archiveScreenshotOrPdf || archiveMonolith) {
+            await scrollThroughPage(page);
+          }
+
+          // Screenshot/PDF
+          if (archiveScreenshotOrPdf) {
+            await removeAds();
             await handleScreenshotAndPdf(link, page, archivalSettings);
           }
 
           // Monolith
-          if (
-            archivalSettings.archiveAsMonolith &&
-            !link.monolith &&
-            link.url
-          ) {
-            await handleMonolith(link, content, abortController.signal).catch(
-              (err) => {
+          if (archiveMonolith) {
+            await page.evaluate(keepDisplayedImages).catch((err) => {
+              console.error(err);
+            });
+
+            await removeAds();
+
+            await page
+              .content()
+              .then((html) =>
+                handleMonolith(link, html, abortController.signal)
+              )
+              .catch((err) => {
                 console.error(err);
-              }
-            );
+              });
           }
         }
       })(),
@@ -230,6 +284,31 @@ export default async function archiveHandler(
     }
 
     await context?.close().catch(() => {});
+  }
+}
+
+// The HTML at domcontentloaded is often a shell that scripts fill in later, so
+// wait (a bounded time) for the page to finish loading and go quiet
+async function waitForPageToSettle(page: Page) {
+  await page.waitForLoadState("load", { timeout: 10_000 }).catch(() => {});
+  await page
+    .waitForLoadState("networkidle", { timeout: 5_000 })
+    .catch(() => {});
+}
+
+// A page that navigates while it's scrolled (a consent tool reloading it once
+// its banner is answered, or a refresh tag) stops the scroll. The new page is
+// waited for and scrolled once more, rather than failing every format.
+async function scrollThroughPage(page: Page) {
+  const timeout = Number(process.env.AUTOSCROLL_TIMEOUT) || 30;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await page.evaluate(autoScroll, timeout);
+      return;
+    } catch {
+      await waitForPageToSettle(page);
+    }
   }
 }
 

@@ -49,6 +49,8 @@ yarn workspace @linkwarden/mobile e2e
 
 If more than one simulator or emulator is running, pick one with `--device`, for example `maestro --device emulator-5554 test .maestro` from `apps/mobile` (`adb devices` and `xcrun simctl list devices booted` list the ids). Open `maestro studio` to inspect the screen and try selectors.
 
+On the iPhone Duo simulator, run the flows with the device folded. Maestro 2.12 still measures the cover display while the Duo is unfolded, so its taps land in the wrong place there.
+
 Every flow starts from a fresh install: the app's data, and on iOS the simulator's keychain, are cleared on launch. `login-and-save-link` adds a link named `Maestro <timestamp>` to the test account on each run.
 
 | Variable        | Default                                                         | Purpose                                   |
@@ -59,6 +61,12 @@ Every flow starts from a fresh install: the app's data, and on iOS the simulator
 | `METRO_URL`     | unset                                                           | Load the bundle from Metro in a dev build |
 
 Pass them with `-e`, for example `yarn workspace @linkwarden/mobile e2e -e TEST_USERNAME=me -e TEST_PASSWORD=secret`. Don't set defaults in a flow's `env:` block: those take precedence over `-e`.
+
+`share-from-browser` only does something on Android. It shares two `example.com` pages from Chrome's menu to the app, first after `killApp` (which kills the app the way Android does in the background, keeping its task) and then after `stopApp`, and adds both links to the test account. It then kills and reopens the app and checks through the API that the second link, which started the app, wasn't saved again. Chrome has to be installed and past its first-run screens.
+
+`reader-menu` only checks something on the iPhone Duo, where the reader's buttons move into the side bar and its menu becomes a native "More" menu. It picks Delete from that menu, cancels, and checks that the reopened menu has no checkmark next to Delete. On other devices it opens the link and stops. It adds a link named `Maestro menu <timestamp>` to the test account and deletes it at the end.
+
+`close-sheet` opens the Edit Link sheet, which reaches the top of the screen, closes it with its close button, and checks that the link list takes a long press again. On the iPhone Duo's cover display, a close button left under the status area along the right edge opens Control Center instead. The flow adds a link named `Maestro sheet <timestamp>` and deletes it at the end.
 
 ## Email verification flows
 
@@ -78,11 +86,19 @@ maestro test .maestro/email --exclude-tags older-server -e E2E_BASE_URL=http://l
 
 Each run creates new accounts with `@lab.test` addresses. These flows have only been run on iOS so far.
 
+## Rate limit flow
+
+`rate-limit/login-too-many-attempts.yaml` checks that the app shows the server's wait message after too many sign-in attempts. Servers only limit them in production, so build and start one with `yarn web:build` and `yarn web:start` from the repo root, without `DISABLE_AUTH_RATE_LIMIT`, then run from `apps/mobile`:
+
+```bash
+maestro test .maestro/rate-limit
+```
+
 ## Writing flows
 
 - Prefer `id:` selectors backed by a `testID` prop over visible text, so copy changes don't break flows. Icon-only buttons should get an `accessibilityLabel` instead, which screen readers use too.
 - When a step needs a different selector per platform, wrap each version in `runFlow` with `when: platform: iOS` or `when: platform: Android`. In scripts, `maestro.platform` is `"ios"` or `"android"`.
 - zeego menu triggers render inside a native button that hides the trigger's own label and `testID` on iOS, so put the `testID` on a `View` around `DropdownMenu.Root` (see `server-picker` in `app/index.tsx`).
-- Native tab bars don't expose a tab's `testID` to Maestro (iOS 26 and later drop it, and Android keeps it in a view tag). Match the tab's label instead: inside `text: "Tab Bar"` on iOS, and with `id: ".*navigation_bar_item_.*_label_view"` on Android.
+- Native tab bars don't expose a tab's `testID` to Maestro (iOS 26 and later drop it, and Android keeps it in a view tag). Match the tab's label instead: inside `text: "Tab Bar|Toolbar"` on iOS, and with `id: ".*navigation_bar_item_.*_label_view"` on Android. iPhone Duo moves the tabs into a bar along the side of the screen, which Maestro sees as one of several elements named `Toolbar`, so also ask for the one that has the tabs with `containsDescendants` (see `login-and-save-link.yaml`).
 - Action sheets slide up after the keyboard opens, and Maestro can tap where a field used to be. Close each field with `pressKey: Enter` and `waitForAnimationToEnd` before the next tap.
 - A link row is one accessibility element whose text is `<name>, <host>, <collection>, <date>` on both platforms, so match it with a regex such as `"${output.linkName},.*"`.

@@ -1,6 +1,8 @@
 import { Page, PlaywrightWorkerArgs } from "@playwright/test";
+import { randomUUID } from "crypto";
 import { expect, test } from "../../index";
 import { auth, createUser } from "@/e2e/data/api";
+import { encodeLegacyToken } from "@/lib/api/auth/legacyToken";
 
 const password = "password";
 const newPassword = "new-password";
@@ -15,7 +17,8 @@ async function signIn(page: Page, username: string) {
   });
 }
 
-// A separate web sign-in, like another browser of the same user
+// A separate web sign-in, like another browser of the same user, through
+// NextAuth's credentials route that scripts used
 async function signInWithRequest(
   playwright: PlaywrightWorkerArgs["playwright"],
   username: string
@@ -36,7 +39,7 @@ async function signInWithRequest(
 async function copySessionCookie(page: Page) {
   const cookies = await page.context().cookies();
   return cookies
-    .filter((cookie) => cookie.name.includes("next-auth.session-token"))
+    .filter((cookie) => cookie.name.includes("better-auth.session_token"))
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
 }
@@ -147,7 +150,7 @@ test.describe(
       const user = await createUser(request, "copied-cookie");
       await signIn(page, user.username);
       const sessionCookies = (await page.context().cookies()).filter((cookie) =>
-        cookie.name.includes("next-auth.session-token")
+        cookie.name.includes("better-auth.session_token")
       );
 
       await page
@@ -171,7 +174,7 @@ test.describe(
       // The cookie is dropped too, so the login page doesn't bounce back
       expect(
         (await otherBrowser.cookies()).filter((cookie) =>
-          cookie.name.includes("next-auth.session-token")
+          cookie.name.includes("better-auth.session_token")
         )
       ).toEqual([]);
       await otherBrowser.close();
@@ -224,6 +227,68 @@ test.describe(
         ).status()
       ).toBe(200);
       expect((await request.delete("/api/v1/session")).status()).toBe(401);
+    });
+
+    test("A browser signed in before Better Auth stays signed in, on a Better Auth session", async ({
+      page,
+      request,
+      baseURL,
+    }) => {
+      test.skip(
+        !process.env.NEXTAUTH_SECRET,
+        "Needs the server's NEXTAUTH_SECRET to make a NextAuth cookie"
+      );
+
+      const user = await createUser(request, "nextauth-cookie");
+      // The session cookie NextAuth gave a browser that signed in
+      await page.context().addCookies([
+        {
+          name: "next-auth.session-token",
+          value: await encodeLegacyToken({
+            token: {
+              id: user.id,
+              sub: user.id,
+              sessionId: randomUUID(),
+              sessionVersion: 0,
+            },
+            secret: process.env.NEXTAUTH_SECRET,
+          }),
+          url: baseURL,
+        },
+      ]);
+
+      await page.goto("/dashboard");
+      await expect(page.getByTestId("dashboard-wrapper")).toBeVisible({
+        timeout: 15000,
+      });
+
+      const names = (await page.context().cookies()).map((c) => c.name);
+      expect(names).toContain("better-auth.session_token");
+      expect(names).not.toContain("next-auth.session-token");
+
+      await page.reload();
+      await expect(page.getByTestId("dashboard-wrapper")).toBeVisible({
+        timeout: 15000,
+      });
+    });
+
+    test("The mobile app's account settings web view signs in with the app session", async ({
+      page,
+      request,
+      baseURL,
+    }) => {
+      const user = await createUser(request, "app-web-view");
+      // What WebViewModal sets before the page loads
+      await page
+        .context()
+        .addCookies([
+          { name: "next-auth.session-token", value: user.token, url: baseURL },
+        ]);
+
+      await page.goto("/settings/account");
+      await expect(page).toHaveURL(/\/settings\/account/);
+      await expect(page.getByTestId("login-form")).toHaveCount(0);
+      expect((await page.request.get("/api/v1/users/me")).status()).toBe(200);
     });
 
     test("Changing the password with a token revokes that token too", async ({

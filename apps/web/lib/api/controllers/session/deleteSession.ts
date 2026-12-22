@@ -1,6 +1,9 @@
 import { prisma } from "@linkwarden/prisma";
 
-export default async function deleteSession(userId: number, jti: string) {
+export default async function deleteSession(userId: number, jti?: string) {
+  // Web sessions have no jti, and without one every app session would match
+  if (!jti) return { response: "Session not found.", status: 404 };
+
   // Only app sessions, an API key used to sign in somewhere stays valid
   const revokedSession = await prisma.accessToken.updateMany({
     where: {

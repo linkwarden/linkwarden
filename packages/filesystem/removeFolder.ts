@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import s3Client from "./s3Client";
+import { storageFolder } from "./storageFolder";
 import {
   DeleteObjectsCommand,
   DeleteObjectsCommandInput,
@@ -11,7 +12,10 @@ async function emptyS3Directory(bucket: string, dir: string) {
   if (s3Client) {
     const listParams = {
       Bucket: bucket,
-      Prefix: dir,
+      // S3 matches prefixes as plain strings, so "archives/1" would also match
+      // "archives/10/" and "archives/100/". Ending it with exactly one slash
+      // keeps the listing inside the folder.
+      Prefix: dir.replace(/\/+$/, "") + "/",
     };
 
     const deleteParams: DeleteObjectsCommandInput = {
@@ -48,13 +52,7 @@ export async function removeFolder({ filePath }: { filePath: string }) {
       console.log("Error", err);
     }
   } else {
-    const storagePath = process.env.STORAGE_FOLDER || "data";
-    const creationPath = path.join(
-      process.cwd(),
-      "../..",
-      storagePath,
-      filePath
-    );
+    const creationPath = path.join(storageFolder(), filePath);
 
     try {
       fs.rmdirSync(creationPath, { recursive: true });
