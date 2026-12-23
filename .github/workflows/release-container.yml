@@ -3,8 +3,9 @@ name: Create and publish a container image on release
 on:
   workflow_dispatch:
   push:
+    # Only release tags: every tag pushed here also moves the image's latest tag.
     tags:
-      - "*"
+      - "v[0-9]+.[0-9]+.[0-9]+"
 
 env:
   REGISTRY: ghcr.io
