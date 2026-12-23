@@ -170,6 +170,7 @@ model Collection {
   parent           Collection?           @relation("SubCollections", fields: [parentId], references: [id], onDelete: Cascade)
   subCollections   Collection[]          @relation("SubCollections")
   isPublic         Boolean               @default(false)
+  hideFromDashboard Boolean              @default(false)
   owner            User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   ownerId          Int
   members          UsersAndCollections[]

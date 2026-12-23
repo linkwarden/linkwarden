@@ -206,15 +206,14 @@ const upsertLinkInInfiniteData = (
 const upsertLinkInDashboardData = (
   oldData: any,
   link: LinkIncludingShortenedCollectionAndTags,
-  optimisticId?: number
+  optimisticId?: number,
+  hiddenFromDashboard = false
 ) => {
   if (!oldData) return oldData;
 
-  const updatedLinks = upsertLinkInList(
-    oldData.links ?? [],
-    link,
-    optimisticId
-  ).slice(0, 16);
+  const updatedLinks = hiddenFromDashboard
+    ? oldData.links
+    : upsertLinkInList(oldData.links ?? [], link, optimisticId).slice(0, 16);
 
   const collectionLinks = { ...(oldData.collectionLinks ?? {}) };
   const collectionId = link.collection?.id;
@@ -576,7 +575,13 @@ const useAddLink = ({
       );
 
       queryClient.setQueryData(["dashboardData"], (oldData: any) =>
-        upsertLinkInDashboardData(oldData, optimisticLink, tempId)
+        upsertLinkInDashboardData(
+          oldData,
+          optimisticLink,
+          tempId,
+          resolvedCollection?.hideFromDashboard &&
+            resolvedCollection.ownerId === user?.id
+        )
       );
 
       return {

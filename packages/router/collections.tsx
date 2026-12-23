@@ -159,6 +159,8 @@ const useUpdateCollection = () => {
     },
     onSuccess: (data) => {
       {
+        queryClient.invalidateQueries({ queryKey: ["dashboardData"] });
+
         return queryClient.setQueryData(["collections"], (oldData: any) => {
           return oldData.map((collection: any) =>
             collection.id === data.id ? data : collection

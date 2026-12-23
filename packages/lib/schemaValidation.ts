@@ -235,6 +235,7 @@ export const UpdateCollectionSchema = z.object({
   description: z.string().trim().max(2048).optional(),
   color: z.string().trim().max(50).optional(),
   isPublic: z.boolean().optional(),
+  hideFromDashboard: z.boolean().optional(),
   icon: z.string().trim().max(50).nullish(),
   iconWeight: z.string().trim().max(50).nullish(),
   parentId: z.union([z.number().int(), z.literal("root")]).nullish(),

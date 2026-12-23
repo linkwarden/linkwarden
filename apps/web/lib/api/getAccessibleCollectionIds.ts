@@ -12,12 +12,15 @@ import { prisma } from "@linkwarden/prisma";
  * ownedCollectionIds: Collections the user owns
  * memberCollectionIds: Collections the user is a member of
  * accessibleCollectionIds: Collections the user is either part of or a member of
+ * dashboardCollectionIds: Accessible collections, minus the ones the user owns
+ * and hid from their dashboard. Hiding a shared collection only affects its
+ * owner's dashboard, not its members'.
  */
 export default async function getAccessibleCollectionIds(userId: number) {
   const [ownedCollections, memberships] = await Promise.all([
     prisma.collection.findMany({
       where: { ownerId: userId },
-      select: { id: true },
+      select: { id: true, hideFromDashboard: true },
     }),
     prisma.usersAndCollections.findMany({
       where: { userId },
@@ -27,12 +30,19 @@ export default async function getAccessibleCollectionIds(userId: number) {
 
   const ownedCollectionIds = ownedCollections.map((c) => c.id);
   const memberCollectionIds = memberships.map((m) => m.collectionId);
+  const accessibleCollectionIds = Array.from(
+    new Set([...ownedCollectionIds, ...memberCollectionIds])
+  );
+  const hiddenCollectionIds = new Set(
+    ownedCollections.filter((c) => c.hideFromDashboard).map((c) => c.id)
+  );
 
   return {
     ownedCollectionIds,
     memberCollectionIds,
-    accessibleCollectionIds: Array.from(
-      new Set([...ownedCollectionIds, ...memberCollectionIds])
+    accessibleCollectionIds,
+    dashboardCollectionIds: accessibleCollectionIds.filter(
+      (id) => !hiddenCollectionIds.has(id)
     ),
   };
 }

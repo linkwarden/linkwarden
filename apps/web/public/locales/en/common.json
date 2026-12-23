@@ -214,6 +214,8 @@
   "showing_count_results": "Showing {{count}} results",
   "showing_count_result": "Showing {{count}} result",
   "edit_collection_info": "Edit Collection Info",
+  "hide_from_dashboard": "Hide from dashboard",
+  "hide_from_dashboard_desc": "Keeps this collection's links out of the recent and pinned links on your dashboard. Sub-collections aren't affected.",
   "share_and_collaborate": "Share and Collaborate",
   "view_team": "View Team",
   "team": "Team",
