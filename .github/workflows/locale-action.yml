@@ -1,7 +1,7 @@
 name: Manage i18n pull requests
 
-# Keeps Crowdin's pull request (the i18n branch into dev) as a single commit by
-# LinkwardenBot, and reports the "i18n squashed" check that dev requires.
+# Keeps Crowdin's pull request (the i18n branch into main) as a single commit by
+# LinkwardenBot, and reports the "i18n squashed" check.
 #
 # Other pull requests pass the check right away. Crowdin's passes only once
 # the branch is one LinkwardenBot commit. If Crowdin's commits ever skip CI
@@ -14,7 +14,7 @@ name: Manage i18n pull requests
 # runs. Each run checks instead whether it's still for the latest push.
 on:
   pull_request:
-    # edited covers a pull request whose base branch is changed to dev.
+    # edited covers a pull request whose base branch is changed to main.
     types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_dispatch:
 
@@ -37,15 +37,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:i18n&base=dev&state=open" --jq length)
+            open=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:i18n&base=main&state=open" --jq length)
             if [ "$open" = 0 ]; then
               echo "No open i18n pull request, nothing to do."
               exit 0
             fi
-          elif [ "$HEAD" = "$GITHUB_REPOSITORY:i18n" ] && [ "$BASE" != dev ]; then
+          elif [ "$HEAD" = "$GITHUB_REPOSITORY:i18n" ] && [ "$BASE" != main ]; then
             # Its head is the same commit as Crowdin's pull request, so a
             # passing check here would also pass that one.
-            echo "Crowdin's i18n branch should only go into dev."
+            echo "Crowdin's i18n branch should only go into main."
             exit 1
           elif [ "$HEAD" != "$GITHUB_REPOSITORY:i18n" ]; then
             echo "Not Crowdin's pull request, nothing to check."
@@ -80,11 +80,11 @@ jobs:
             exit 0
           fi
 
-          base=$(git merge-base origin/dev HEAD)
+          base=$(git merge-base origin/main HEAD)
           count=$(git rev-list --count "$base..HEAD")
 
           if [ "$count" = 0 ]; then
-            echo "Nothing on i18n that isn't on dev."
+            echo "Nothing on i18n that isn't on main."
           elif [ "$count" = 1 ] &&
             [ "$(git show -s --format='%an <%ae>' HEAD)" = "$bot" ]; then
             echo "Already a single LinkwardenBot commit."
