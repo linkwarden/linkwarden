@@ -18,29 +18,6 @@ A visual demonstration is strongly recommended, for both the original and new ch
 - Add side-by-side screenshots of the original and updated change.
 - Highlight any significant change(s).
 
-## AI Assistance (Required)
-
-We allow AI-assisted development, but reviewers need transparency to assess risk, maintainability, and correctness.
-
-#### AI usage level (check one)
-
-- [ ] None (no AI used)
-- [ ] Light (spellcheck/rewording/comments/docs only)
-- [ ] Medium (AI suggested small code changes/snippets that I adapted)
-- [ ] Heavy (AI significantly shaped the implementation or architecture)
-
-#### Which tool(s) where used?
-
-- e.g., ChatGPT, Copilot, Cursor, etc.
-
-## What was verified by the author?
-
-<!-- Add what you personally checked to ensure correctness and safety. -->
-
-- [ ] I reviewed **and** understood all AI/human generated code
-- [ ] I validated behavior locally (tests/manual verification)
-- [ ] I checked edge cases and failure modes
-
 ## Submission Acknowledgement
 
 - [ ] I acknowledge that a decent size PR without self-review might be rejected
