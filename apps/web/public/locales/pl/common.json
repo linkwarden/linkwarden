@@ -269,7 +269,7 @@
   "creating": "Tworzenie...",
   "upload_file": "Prześlij plik",
   "content": "Treść",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (do {{size}} MB)",
   "description": "Opis",
   "auto_generated": "Zostanie automatycznie wygenerowany, jeśli nic nie podasz.",
   "example_link": "np. Przykładowy link",

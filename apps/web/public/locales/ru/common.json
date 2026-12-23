@@ -269,7 +269,7 @@
   "creating": "Создание...",
   "upload_file": "Загрузить файл",
   "content": "Содержимое",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (до {{size}} МБ)",
   "description": "Описание",
   "auto_generated": "Если ничего не указать - сгенерируется автоматически.",
   "example_link": "например, Тестовая ссылка",

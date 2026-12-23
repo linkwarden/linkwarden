@@ -269,7 +269,7 @@
   "creating": "作成中...",
   "upload_file": "ファイルをアップロード",
   "content": "コンテンツ",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (最大 {{size}} MB)",
   "description": "説明",
   "auto_generated": "何も入力されない場合、自動生成されます。",
   "example_link": "例: サンプルリンク",

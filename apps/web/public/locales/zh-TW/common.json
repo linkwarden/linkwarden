@@ -269,7 +269,7 @@
   "creating": "正在建立...",
   "upload_file": "上傳檔案",
   "content": "內容",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF、PNG、JPG、HTML（最大 {{size}}MB）",
   "description": "描述",
   "auto_generated": "未填寫時將自動產生。",
   "example_link": "例如：範例連結",

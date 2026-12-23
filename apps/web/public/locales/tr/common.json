@@ -269,7 +269,7 @@
   "creating": "Oluşturuluyor...",
   "upload_file": "Dosya Yükle",
   "content": "İçerik",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (En fazla {{size}} MB)",
   "description": "Açıklama",
   "auto_generated": "Bir şey sağlanmazsa otomatik olarak oluşturulacaktır.",
   "example_link": "ör. Örnek Bağlantı",

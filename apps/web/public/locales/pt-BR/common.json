@@ -269,7 +269,7 @@
   "creating": "Criando...",
   "upload_file": "Enviar Arquivo",
   "content": "Conteúdo",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (Até {{size}} MB)",
   "description": "Descrição",
   "auto_generated": "Será gerado automaticamente se nada for fornecido.",
   "example_link": "por exemplo, Link de Exemplo",
