@@ -269,7 +269,7 @@
   "creating": "Aanmaken...",
   "upload_file": "Bestand Uploaden",
   "content": "Inhoud",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (tot {{size}} MB)",
   "description": "Beschrijving",
   "auto_generated": "Wordt automatisch gegenereerd als er niets wordt opgegeven.",
   "example_link": "bijv. Voorbeeldlink",

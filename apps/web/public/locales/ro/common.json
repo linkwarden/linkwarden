@@ -269,7 +269,7 @@
   "creating": "Se creează...",
   "upload_file": "Încărcă un fișier",
   "content": "Conținut",
-  "file_types": "PDF, PNG, JPG, HTML (Up to {{size}} MB)",
+  "file_types": "PDF, PNG, JPG, HTML (până la {{size}} MB)",
   "description": "Descriere",
   "auto_generated": "Va fi generat automat dacă nu este furnizat nimic.",
   "example_link": "ex: Exemplu de link",
