@@ -159,7 +159,7 @@ function LinkMasonry({
             )}
 
             {show.description && link.description && (
-              <p className={clsx("hyphens-auto text-sm w-full")}>
+              <p className={clsx("break-words hyphens-auto text-sm w-full")}>
                 {unescapeString(link.description)}
               </p>
             )}
