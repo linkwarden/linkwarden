@@ -116,3 +116,22 @@ jobs:
         run: |
           docker buildx imagetools inspect \
             "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}"
+
+  # The install docs download these two files from the latest release.
+  attach-install-files:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Attach the install files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub renames files that start with a dot.
+          cp .env.sample env.sample
+          gh release upload "$GITHUB_REF_NAME" docker-compose.yml env.sample --clobber
