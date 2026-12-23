@@ -1,7 +1,6 @@
 import { spawn } from "child_process";
 import { promises as fs } from "fs";
 import http from "http";
-import net from "net";
 import os from "os";
 import path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,9 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // It logs what happens to it, exits with code 1 when "<name>-crash" appears in
 // its folder, and ignores SIGTERM if FAKE_STUBBORN is its name (as the worker
-// does once Playwright has a browser open). As "web" it serves HTTP and
-// handles SIGTERM like next start: it stops taking new connections and exits
-// once open requests are done.
+// does once Playwright has a browser open). As "web" it serves HTTP on a free
+// port, which it writes to its folder, and handles SIGTERM like next start: it
+// stops taking new connections and exits once open requests are done.
 const FAKE = `
 const fs = require("fs");
 const http = require("http");
@@ -40,7 +39,10 @@ if (name === "web") {
       if (req.url === "/slow") return setTimeout(() => res.end("slow"), 1000);
       res.end(String(process.pid));
     })
-    .listen(Number(process.env.PORT), "127.0.0.1", () => log("listening"));
+    .listen(0, "127.0.0.1", () => {
+      fs.writeFileSync(dir + "/port", String(server.address().port));
+      log("listening");
+    });
   let stopping = false;
   process.on("SIGTERM", () => {
     log("sigterm");
@@ -76,14 +78,6 @@ afterAll(async () => {
 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = net.createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 
 const get = (port: number, urlPath = "/") =>
   new Promise<string>((resolve, reject) => {
@@ -135,11 +129,10 @@ const dockerCmd = async (dir: string) => {
 
 const startContainer = async (env: object = {}) => {
   const dir = await fs.mkdtemp(path.join(tmp, "run-"));
-  const port = await freePort();
   const child = spawn("sh", ["-c", await dockerCmd(dir)], {
     detached: true,
     stdio: "ignore",
-    env: { ...process.env, FAKE_DIR: dir, PORT: String(port), ...env },
+    env: { ...process.env, FAKE_DIR: dir, ...env },
   });
   groups.push(child.pid!);
   const exited = new Promise<number | string>((resolve) =>
@@ -172,6 +165,7 @@ const startContainer = async (env: object = {}) => {
 
   await waitFor("web", "listening");
   await waitFor("worker", "start");
+  const port = Number(await fs.readFile(path.join(dir, "port"), "utf8"));
   return { child, port, exitWithin, readEvents, has, waitFor, crash };
 };
 

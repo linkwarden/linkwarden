@@ -35,6 +35,8 @@ case "$FAKE_MONOLITH" in
   fail) exit 1 ;;
   quit) exit 0 ;;
   partial) printf '<html>partial</html>'; exit 0 ;;
+  stall) printf '<html>cut o'; echo wrote >> "$FAKE_MONOLITH_LOG"; exec sleep 30 ;;
+  killed) printf '<html>cut o'; kill -KILL $$ ;;
   env) cat > /dev/null; printf '%s|%s|%s' "$HTTPS_PROXY" "$TMPDIR" "$*" ;;
   *) exec cat ;;
 esac
@@ -206,6 +208,34 @@ describe("handleMonolith", () => {
     await settle();
 
     expect(uncaught).not.toHaveBeenCalled();
+  });
+
+  it("doesn't save the part of the page monolith had written when the timeout killed it", async () => {
+    vi.stubEnv("FAKE_MONOLITH", "stall");
+    const controller = new AbortController();
+
+    const result = handleMonolith(link, "<html>hi</html>", controller.signal);
+    await vi.waitFor(async () => expect(await runs()).toContain("wrote"), {
+      timeout: 5000,
+    });
+    controller.abort();
+
+    await expect(result).rejects.toThrow(/abort/i);
+    await settle();
+
+    expect(createFile).not.toHaveBeenCalled();
+    expect(prisma.link.update).not.toHaveBeenCalled();
+  });
+
+  it("doesn't save the part of the page monolith had written when something else killed it, like running out of memory", async () => {
+    vi.stubEnv("FAKE_MONOLITH", "killed");
+
+    await expect(
+      handleMonolith(link, "<html>hi</html>", new AbortController().signal)
+    ).rejects.toThrow("Monolith exited with SIGKILL");
+
+    expect(createFile).not.toHaveBeenCalled();
+    expect(prisma.link.update).not.toHaveBeenCalled();
   });
 
   it("refuses output over MONOLITH_MAX_BUFFER", async () => {
