@@ -103,9 +103,12 @@ export default async function handleMonolith(
       reject(err);
     });
 
-    child.on("close", async (code) => {
-      if (code !== 0 && code !== null) {
-        return reject(new Error(`Monolith exited with code ${code}`));
+    child.on("close", async (code, killSignal) => {
+      // The code is null when monolith was killed, which can cut the page short
+      if (code !== 0) {
+        return reject(
+          new Error(`Monolith exited with ${killSignal ?? `code ${code}`}`)
+        );
       }
 
       const html = Buffer.concat(chunks);
