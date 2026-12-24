@@ -34,6 +34,40 @@ const freePort = async () => {
   return port;
 };
 
+// A port that's free for UDP can be taken for TCP, so this tries until both work
+const listenOnUdpAndTcp = async (onTraffic: () => void) => {
+  for (let attempt = 1; ; attempt++) {
+    const udp = dgram.createSocket("udp4");
+    udp.on("message", onTraffic);
+    await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
+    const { port } = udp.address();
+
+    const tcp = net.createServer((socket) => {
+      onTraffic();
+      socket.destroy();
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        tcp.once("error", reject);
+        tcp.listen(port, "127.0.0.1", resolve);
+      });
+    } catch (error) {
+      udp.close();
+      if (attempt === 10) throw error;
+      continue;
+    }
+
+    return {
+      port,
+      close: async () => {
+        udp.close();
+        await new Promise<void>((resolve) => tcp.close(() => resolve()));
+      },
+    };
+  }
+};
+
 const ARCHIVED_URL = "https://archived.example/";
 
 // A dedicated, a module and a shared worker, each opening a WebSocket to `url`
@@ -305,31 +339,20 @@ describe.each(setups)("protectPageRequests, $name", (setup) => {
     async (ctx) => {
       if (!browser) return ctx.skip();
       let packets = 0;
-      const udp = dgram.createSocket("udp4");
-      udp.on("message", () => packets++);
-      await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
-      const udpPort = udp.address().port;
-      // TURN over TCP on the same port
-      const tcp = net.createServer((socket) => {
-        packets++;
-        socket.destroy();
-      });
-      await new Promise<void>((resolve) =>
-        tcp.listen(udpPort, "127.0.0.1", resolve)
-      );
+      // TURN also runs over TCP
+      const target = await listenOnUdpAndTcp(() => packets++);
 
       try {
         await openArchived(`<script>
-          for (const urls of ["stun:127.0.0.1:${udpPort}", "turn:127.0.0.1:${udpPort}?transport=udp", "turn:127.0.0.1:${udpPort}?transport=tcp"]) {
+          for (const urls of ["stun:127.0.0.1:${target.port}", "turn:127.0.0.1:${target.port}?transport=udp", "turn:127.0.0.1:${target.port}?transport=tcp"]) {
             const peer = new RTCPeerConnection({ iceServers: [{ urls, username: "u", credential: "p" }] });
             peer.createDataChannel("x");
             peer.createOffer().then((offer) => peer.setLocalDescription(offer));
           }
-          try { new WebTransport("https://127.0.0.1:${udpPort}/").ready.catch(() => {}) } catch {}
+          try { new WebTransport("https://127.0.0.1:${target.port}/").ready.catch(() => {}) } catch {}
         </script>`);
       } finally {
-        udp.close();
-        await new Promise<void>((resolve) => tcp.close(() => resolve()));
+        await target.close();
       }
 
       expect(packets).toBe(0);
