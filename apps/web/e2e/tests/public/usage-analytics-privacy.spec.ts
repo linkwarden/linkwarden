@@ -1,19 +1,19 @@
+import http from "http";
+import { AddressInfo } from "net";
 import { gunzipSync } from "zlib";
-import { BrowserContext, Page, Request, Response } from "@playwright/test";
+import { BrowserContext, Page, Response } from "@playwright/test";
 import { expect, test } from "../../index";
 import { auth, createCollection, createUser, TestUser } from "@/e2e/data/api";
-
-const POSTHOG_HOST = "https://posthog-privacy.e2e.test";
 
 // A constant in posthog-js that Linkwarden's own code doesn't contain, so a
 // script that has it is posthog-js itself.
 const POSTHOG_JS_MARKER = "$posthog_cookieless";
 
 type Captured = { event: string; properties: Record<string, any> };
+type Received = { path: string; body: Buffer };
 
-const decode = (request: Request): Captured[] => {
-  const body = request.postDataBuffer();
-  if (!body?.length) return [];
+const decode = ({ body }: Received): Captured[] => {
+  if (!body.length) return [];
 
   let text =
     body[0] === 0x1f && body[1] === 0x8b
@@ -29,8 +29,8 @@ const decode = (request: Request): Captured[] => {
   return Array.isArray(parsed) ? parsed : parsed.batch ?? [parsed];
 };
 
-const isEventRequest = (request: Request) =>
-  /^\/(e|i\/v0\/e|batch)\/?$/.test(new URL(request.url()).pathname);
+const isEventRequest = ({ path }: Received) =>
+  /^\/(e|i\/v0\/e|batch)\/?$/.test(path);
 
 const actLikeARealBrowser = (target: Page | BrowserContext) =>
   target.addInitScript(() => {
@@ -42,33 +42,63 @@ const actLikeARealBrowser = (target: Page | BrowserContext) =>
     });
   });
 
+const servers: http.Server[] = [];
+
+// Stands in for PostHog
+async function startPostHog(requests: Received[]) {
+  const server = http.createServer((req, res) => {
+    const path = (req.url ?? "").split("?")[0];
+    const chunks: Uint8Array[] = [];
+
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push({ path, body: Buffer.concat(chunks) });
+
+      const isScript = path.endsWith(".js");
+      res.writeHead(200, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+        "content-type": isScript ? "text/javascript" : "application/json",
+      });
+      res.end(isScript ? "" : "{}");
+    });
+  });
+
+  servers.push(server);
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve())
+  );
+
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
 // Turns usage analytics on for this page or context, like on Linkwarden Cloud,
-// and catches everything sent to PostHog.
+// and catches everything sent to PostHog. Without page.route, which loses what a
+// page sends while it's being left, even when the route is for another URL.
 async function withAnalytics(target: Page | BrowserContext) {
-  const requests: Request[] = [];
+  const requests: Received[] = [];
+  const host = await startPostHog(requests);
 
   await actLikeARealBrowser(target);
 
-  await target.route(
-    (url) => url.pathname === "/api/v1/config",
-    async (route) => {
-      const response = await route.fetch();
-      const json = await response.json();
+  await target.addInitScript((POSTHOG_HOST) => {
+    const originalFetch = window.fetch;
 
-      json.response.POSTHOG_KEY = "phc_e2e_privacy";
-      json.response.POSTHOG_HOST = POSTHOG_HOST;
+    window.fetch = async (...args) => {
+      const response = await originalFetch(...args);
 
-      await route.fulfill({ response, json });
-    }
-  );
+      if (response.url.endsWith("/api/v1/config")) {
+        const json = await response.json();
 
-  await target.route(`${POSTHOG_HOST}/**`, async (route) => {
-    requests.push(route.request());
+        json.response.POSTHOG_KEY = "phc_e2e_privacy";
+        json.response.POSTHOG_HOST = POSTHOG_HOST;
 
-    if (route.request().url().endsWith(".js"))
-      await route.fulfill({ contentType: "text/javascript", body: "" });
-    else await route.fulfill({ json: {} });
-  });
+        response.json = async () => json;
+      }
+
+      return response;
+    };
+  }, host);
 
   return {
     requests,
@@ -123,6 +153,13 @@ async function optOut(
 }
 
 test.describe("Usage analytics privacy", () => {
+  test.afterEach(() => {
+    for (const server of servers.splice(0)) {
+      server.close();
+      server.closeAllConnections();
+    }
+  });
+
   test("Downloads no analytics code and contacts no analytics host without usage analytics", async ({
     page,
     request,
@@ -188,15 +225,20 @@ test.describe("Usage analytics privacy", () => {
     const collection = await createCollection(request, owner);
     const analytics = await withAnalytics(page);
 
+    // Events from the pages before it can still arrive while this one is open
+    const collectionEvents = () =>
+      analytics
+        .events()
+        .filter((e) => /^\/collections\/[^/]+$/.test(e.properties.$pathname))
+        .map((e) => e.event);
+
     await login(page, owner);
     analytics.requests.length = 0;
 
     await page.goto(
       `/collections/${collection.id}?q=e2e-first-page-query#e2e-first-page-hash`
     );
-    await expect
-      .poll(() => analytics.events().map((e) => e.event))
-      .toContain("$pageview");
+    await expect.poll(collectionEvents).toContain("$pageview");
 
     await page.mouse.click(900, 650);
     await page.mouse.move(920, 660);
@@ -205,7 +247,7 @@ test.describe("Usage analytics privacy", () => {
     await expect(page.getByTestId("dashboard-wrapper")).toBeVisible();
 
     await expect
-      .poll(() => analytics.events().map((e) => e.event), { timeout: 20000 })
+      .poll(collectionEvents, { timeout: 20000 })
       .toEqual(expect.arrayContaining(["$pageleave", "$$heatmap"]));
 
     const sent = JSON.stringify(analytics.events());
