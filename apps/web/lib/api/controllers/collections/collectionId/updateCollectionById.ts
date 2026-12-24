@@ -154,7 +154,7 @@ export default async function updateCollection(
         icon: data.icon,
         iconWeight: data.iconWeight,
         isPublic: data.isPublic,
-        hideFromDashboard: data.hideFromDashboard,
+        isHidden: data.isHidden,
         parent:
           data.parentId && data.parentId !== "root"
             ? {

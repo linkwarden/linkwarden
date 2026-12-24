@@ -51,10 +51,21 @@ export default async function searchLinks({
     : null;
   accessibleCollectionIdsPromise?.catch(() => {});
 
+  // A hidden collection's links only show in the collection itself, unless
+  // they're asked for, like by the extension to tell if a page is already saved
+  const showHidden = !!query.collectionId || !!query.includeHidden;
+
   const resolveAccessCondition = async () => {
     if (!accessibleCollectionIdsPromise) return [];
-    const { accessibleCollectionIds } = await accessibleCollectionIdsPromise;
-    return [{ collectionId: { in: accessibleCollectionIds } }];
+    const { accessibleCollectionIds, visibleCollectionIds } =
+      await accessibleCollectionIdsPromise;
+    return [
+      {
+        collectionId: {
+          in: showHidden ? accessibleCollectionIds : visibleCollectionIds,
+        },
+      },
+    ];
   };
 
   let order: Order[] = [{ id: "desc" }];
@@ -153,9 +164,17 @@ export default async function searchLinks({
         ? listFilters.map((filter) => `(${filter})`).join(" OR ")
         : null;
 
-    const collectionFilter = Number.isInteger(query.collectionId)
+    let collectionFilter = Number.isInteger(query.collectionId)
       ? `collectionId = ${query.collectionId}`
       : null;
+    if (accessibleCollectionIdsPromise && !showHidden) {
+      const { accessibleCollectionIds, visibleCollectionIds } =
+        await accessibleCollectionIdsPromise;
+      const visible = new Set(visibleCollectionIds);
+      const hidden = accessibleCollectionIds.filter((id) => !visible.has(id));
+      if (hidden.length > 0)
+        collectionFilter = `collectionId NOT IN [${hidden.join(", ")}]`;
+    }
 
     const search = async (
       branch: SearchBranch,

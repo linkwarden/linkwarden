@@ -4,11 +4,8 @@ import getAccessibleCollectionIds from "@/lib/api/getAccessibleCollectionIds";
 
 export default async function getDashboardData(userId: number) {
   const order: Order = { id: "desc" };
-  const {
-    accessibleCollectionIds,
-    memberCollectionIds,
-    dashboardCollectionIds,
-  } = await getAccessibleCollectionIds(userId);
+  const { accessibleCollectionIds, memberCollectionIds, visibleCollectionIds } =
+    await getAccessibleCollectionIds(userId);
   const accessibleCollectionIdSet = new Set(accessibleCollectionIds);
   const accessibleTagsWhere = {
     OR: [
@@ -29,7 +26,7 @@ export default async function getDashboardData(userId: number) {
       prisma.link.count({
         where: {
           AND: [
-            { collectionId: { in: accessibleCollectionIds } },
+            { collectionId: { in: visibleCollectionIds } },
             { pinnedBy: { some: { id: userId } } },
           ],
         },
@@ -64,7 +61,7 @@ export default async function getDashboardData(userId: number) {
         take: 16,
         where: {
           AND: [
-            { collectionId: { in: dashboardCollectionIds } },
+            { collectionId: { in: visibleCollectionIds } },
             { pinnedBy: { some: { id: userId } } },
           ],
         },
@@ -85,7 +82,7 @@ export default async function getDashboardData(userId: number) {
     ? prisma.link.findMany({
         take: 16,
         where: {
-          collectionId: { in: dashboardCollectionIds },
+          collectionId: { in: visibleCollectionIds },
         },
         omit: { textContent: true },
         include: {

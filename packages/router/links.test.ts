@@ -36,9 +36,9 @@ describe("useAddLink", () => {
     queryClient.setQueryData(
       ["collections"],
       [
-        { id: 10, name: "shown", ownerId: 1, hideFromDashboard: false },
-        { id: 11, name: "hidden", ownerId: 1, hideFromDashboard: true },
-        { id: 12, name: "shared", ownerId: 2, hideFromDashboard: true },
+        { id: 10, name: "shown", ownerId: 1, isHidden: false },
+        { id: 11, name: "hidden", ownerId: 1, isHidden: true },
+        { id: 12, name: "shared", ownerId: 2, isHidden: true },
       ]
     );
     queryClient.setQueryData(["dashboardData"], {
@@ -55,6 +55,24 @@ describe("useAddLink", () => {
     const dashboard = await addTo(11);
     expect(dashboard.links).toHaveLength(0);
     expect(dashboard.collectionLinks[11]).toHaveLength(1);
+  });
+
+  it("only adds it to the hidden collection's own list", async () => {
+    const lists = {
+      all: ["links", { params: "sort=0" }],
+      collection: ["links", { params: "sort=0&collectionId=11" }],
+      other: ["links", { params: "sort=0&collectionId=10" }],
+    };
+    for (const key of Object.values(lists))
+      queryClient.setQueryData(key, { pages: [{ links: [] }] });
+
+    await addTo(11);
+
+    const count = (key: unknown[]) =>
+      (queryClient.getQueryData(key) as any).pages[0].links.length;
+    expect(count(lists.all)).toBe(0);
+    expect(count(lists.other)).toBe(0);
+    expect(count(lists.collection)).toBe(1);
   });
 
   it("shows it when the collection was hidden by someone else", async () => {

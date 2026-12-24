@@ -111,18 +111,16 @@ export default function EditCollectionModal({
 
           <div>
             <Checkbox
-              label={t("hide_from_dashboard")}
-              state={collection.hideFromDashboard}
+              label={t("hide_collection")}
+              state={collection.isHidden}
               onClick={() =>
                 setCollection({
                   ...collection,
-                  hideFromDashboard: !collection.hideFromDashboard,
+                  isHidden: !collection.isHidden,
                 })
               }
             />
-            <p className="text-neutral text-sm">
-              {t("hide_from_dashboard_desc")}
-            </p>
+            <p className="text-neutral text-sm">{t("hide_collection_desc")}</p>
           </div>
         </div>
 
