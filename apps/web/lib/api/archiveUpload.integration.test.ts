@@ -534,4 +534,29 @@ describe("postLink, link types", () => {
     );
     expect(unknown.status).toBe(400);
   });
+
+  it("rejects a repeated URL saved with a trailing slash when duplicates are prevented", async () => {
+    const postLink = (await import("@/lib/api/controllers/links/postLink"))
+      .default;
+    const owner = await createUser("postdupes");
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { preventDuplicateLinks: true },
+    });
+    const collection = await createCollection(owner.id);
+    const url = "http://localhost/post-link-duplicate/";
+
+    const first = await postLink(
+      { url, collection: { id: collection.id } } as any,
+      owner.id
+    );
+    expect(first.status).toBe(200);
+
+    const second = await postLink(
+      { url, collection: { id: collection.id } } as any,
+      owner.id
+    );
+    expect(second.status).toBe(409);
+    expect(second.response).toBe("Link already exists");
+  });
 });
