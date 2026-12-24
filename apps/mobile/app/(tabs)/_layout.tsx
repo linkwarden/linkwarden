@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { useColorScheme } from "nativewind";
@@ -9,6 +9,11 @@ import useAuthStore from "@/store/auth";
 import { useUser } from "@linkwarden/router/user";
 import { useConfig } from "@linkwarden/router/config";
 import { shouldRouteToSubscribe } from "@/lib/subscription";
+import { getStartupState } from "@/lib/startup";
+import { queryClient } from "@/lib/queryClient";
+import ServerUnreachable from "@/components/ServerUnreachable";
+
+const STARTUP_TIMEOUT_MS = 10_000;
 
 const isRejectedSession = (error: unknown) =>
   (error as any)?.status === 401 || (error as any)?.status === 403;
@@ -19,15 +24,31 @@ export default function TabLayout() {
   const { colorScheme } = useColorScheme();
   const router = useRouter();
   const { auth } = useAuthStore();
-  const {
-    data: user,
-    error: userError,
-    isLoading: isUserLoading,
-  } = useUser(auth);
+  const user = useUser(auth);
   const config = useConfig(auth);
-  const routeToSubscribe = shouldRouteToSubscribe(user, config.data);
+  const [timedOut, setTimedOut] = useState(false);
+  const routeToSubscribe = shouldRouteToSubscribe(user.data, config.data);
   const shouldRecover =
-    auth.status === "authenticated" && isRejectedSession(userError);
+    auth.status === "authenticated" && isRejectedSession(user.error);
+  const startup =
+    auth.status === "authenticated"
+      ? getStartupState({ config, user, timedOut })
+      : "ready";
+
+  // fetch has no timeout, so a server that never answers would keep the spinner up forever
+  useEffect(() => {
+    if (startup !== "loading") return;
+
+    const timer = setTimeout(() => setTimedOut(true), STARTUP_TIMEOUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [startup]);
+
+  const retry = () => {
+    setTimedOut(false);
+    queryClient.resetQueries({ queryKey: ["user"] });
+    queryClient.resetQueries({ queryKey: ["config"] });
+  };
 
   useEffect(() => {
     if (routeToSubscribe) router.replace("/subscribe");
@@ -46,9 +67,12 @@ export default function TabLayout() {
     });
   }, [auth.session, router, shouldRecover]);
 
+  if (startup === "unreachable" && !shouldRecover)
+    return <ServerUnreachable onRetry={retry} />;
+
   if (
     auth.status === "authenticated" &&
-    (isUserLoading || config.isLoading || routeToSubscribe || shouldRecover)
+    (startup === "loading" || routeToSubscribe || shouldRecover)
   ) {
     return (
       <View className="flex-1 items-center justify-center bg-base-100">
