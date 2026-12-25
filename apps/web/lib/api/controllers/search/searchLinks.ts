@@ -1,4 +1,5 @@
 import { prisma } from "@linkwarden/prisma";
+import type { Prisma } from "@linkwarden/prisma/client";
 import { LinkRequestQuery, Order, Sort } from "@linkwarden/types/global";
 import { meiliClient } from "@linkwarden/lib/meilisearchClient";
 import {
@@ -394,7 +395,7 @@ export default async function searchLinks({
     ? quoted[1].replace(/\\([\s\S])/g, "$1")
     : query.searchQueryString;
 
-  const searchConditions = [];
+  const searchConditions: Prisma.LinkWhereInput[] = [];
 
   if (searchText) {
     searchConditions.push({
@@ -441,16 +442,9 @@ export default async function searchLinks({
         ...accessCondition,
         ...collectionCondition,
         {
-          OR: [
-            ...tagCondition,
-            {
-              [searchText ? "OR" : "AND"]: [
-                pinnedCondition,
-                ...searchConditions,
-              ],
-            },
-          ],
+          OR: [...tagCondition, pinnedCondition],
         },
+        ...(searchText ? [{ OR: searchConditions }] : []),
       ],
     },
     omit: {
