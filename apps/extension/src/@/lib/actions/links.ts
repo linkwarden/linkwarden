@@ -52,11 +52,13 @@ export async function postLink(
 export async function postLinkFetch(
   baseUrl: string,
   data: bookmarkFormValues,
-  apiKey: string
+  apiKey: string,
+  signal?: AbortSignal
 ) {
   const url = `${baseUrl}/api/v1/links`;
 
   return await fetch(url, {
+    signal,
     method: "POST",
     body: JSON.stringify(data),
     headers: {
