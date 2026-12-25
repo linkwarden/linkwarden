@@ -3,7 +3,7 @@ import { ExpoConfig } from "expo/config";
 const config: ExpoConfig = {
   name: "Linkwarden",
   slug: "linkwarden",
-  version: "1.4.8",
+  version: "1.4.9",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "linkwarden",
