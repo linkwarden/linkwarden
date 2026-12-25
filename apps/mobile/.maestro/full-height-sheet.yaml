@@ -1,0 +1,58 @@
+appId: app.linkwarden
+name: Open a short form as a full height sheet
+---
+- runFlow: subflows/launch.yaml
+- runFlow: subflows/login.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Settings"
+          childOf:
+            text: "Tab Bar|Toolbar"
+            containsDescendants:
+              - text: "Dashboard"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "Settings"
+          id: ".*navigation_bar_item_.*_label_view"
+- scrollUntilVisible:
+    element: "Delete Account"
+    timeout: 20000
+- tapOn: "Delete Account"
+- extendedWaitUntil:
+    visible: "Close Delete account"
+    timeout: 5000
+- waitForAnimationToEnd
+# If the sheet was only as tall as its content, this would land on the backdrop
+# and close it
+- tapOn:
+    point: "50%,14%"
+- waitForAnimationToEnd
+- assertVisible: "Close Delete account"
+# The sheet stays at the top while the keyboard is open
+- tapOn: "More information.*"
+- waitForAnimationToEnd
+- assertVisible: "Close Delete account"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Hide keyboard"
+      - extendedWaitUntil:
+          notVisible: "Hide keyboard"
+          timeout: 5000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- waitForAnimationToEnd
+- tapOn: "Close Delete account"
+- extendedWaitUntil:
+    notVisible: "Close Delete account"
+    timeout: 5000

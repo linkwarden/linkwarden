@@ -8,7 +8,7 @@ import { Trash2 } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { rawTheme, ThemeName } from "@/lib/colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSideInsets } from "@/lib/sideInsets";
+import { useSheetStyle } from "@/lib/sheetStyle";
 import useAuthStore from "@/store/auth";
 import { Button } from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -66,7 +66,7 @@ export default function ReadableHighlightSheet(
   const [draft, setDraft] = useState<ReadableHighlightDraft | null>(null);
   const { colorScheme } = useColorScheme();
   const insets = useSafeAreaInsets();
-  const sideInsets = useSideInsets();
+  const sheetStyle = useSheetStyle({ fullHeight: true });
   const theme = rawTheme[colorScheme as ThemeName];
 
   useEffect(() => {
@@ -139,7 +139,7 @@ export default function ReadableHighlightSheet(
       }}
       containerStyle={{
         backgroundColor: theme["base-200"],
-        ...sideInsets,
+        ...sheetStyle,
       }}
       safeAreaInsets={insets}
       onClose={() => {
@@ -192,6 +192,7 @@ export default function ReadableHighlightSheet(
         </View>
 
         <Input
+          hideKeyboardButton
           multiline
           maxLength={2048}
           textAlignVertical="top"

@@ -6,7 +6,7 @@ import ActionSheet, {
 } from "react-native-actions-sheet";
 import { useColorScheme } from "nativewind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSideInsets } from "@/lib/sideInsets";
+import { useSheetStyle } from "@/lib/sheetStyle";
 import { useUser } from "@linkwarden/router/user";
 import useAuthStore from "@/store/auth";
 import { rawTheme, ThemeName } from "@/lib/colors";
@@ -30,7 +30,7 @@ export default function DeleteAccountSheet() {
   const { colorScheme } = useColorScheme();
   const theme = rawTheme[colorScheme as ThemeName];
   const insets = useSafeAreaInsets();
-  const sideInsets = useSideInsets();
+  const sheetStyle = useSheetStyle({ fullHeight: true });
 
   const { auth, signOut } = useAuthStore();
   const { data: user } = useUser(auth);
@@ -98,7 +98,7 @@ export default function DeleteAccountSheet() {
       ref={actionSheetRef}
       gestureEnabled
       indicatorStyle={{ display: "none" }}
-      containerStyle={{ backgroundColor: theme["base-100"], ...sideInsets }}
+      containerStyle={{ backgroundColor: theme["base-100"], ...sheetStyle }}
       safeAreaInsets={insets}
       onClose={reset}
     >
@@ -153,6 +153,7 @@ export default function DeleteAccountSheet() {
               Confirm password
             </Text>
             <Input
+              hideKeyboardButton
               placeholder="Password"
               placeholderTextColor={theme.neutral}
               className="bg-base-200"
@@ -169,6 +170,7 @@ export default function DeleteAccountSheet() {
               Type "confirm" below to delete your account
             </Text>
             <Input
+              hideKeyboardButton
               placeholder="confirm"
               placeholderTextColor={theme.neutral}
               className="bg-base-200"
@@ -219,6 +221,7 @@ export default function DeleteAccountSheet() {
           </View>
 
           <Input
+            hideKeyboardButton
             placeholder="More information (optional)"
             placeholderTextColor={theme.neutral}
             className="mt-4 bg-base-200 min-h-20"

@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Text, View } from "react-native";
 import { X } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { cn } from "@linkwarden/lib/utils";
 import { rawTheme, ThemeName } from "@/lib/colors";
+import GlassButton from "@/components/ui/GlassButton";
 
 type SheetHeaderProps = {
   title: string;
@@ -27,10 +28,7 @@ export default function SheetHeader({
 
   return (
     <View
-      className={cn(
-        "relative min-h-10 justify-center px-8 pt-5 pb-5",
-        className
-      )}
+      className={cn("relative min-h-[84px] justify-center px-8", className)}
     >
       {leftSlot ? (
         <View className="absolute left-5 top-0 bottom-0 justify-center z-10">
@@ -53,15 +51,14 @@ export default function SheetHeader({
       </Text>
 
       <View className="absolute right-5 top-0 bottom-0 justify-center z-10">
-        <TouchableOpacity
-          activeOpacity={0.5}
-          accessibilityRole="button"
-          accessibilityLabel={`Close ${title}`}
-          className="h-10 w-10 items-center justify-center rounded-full bg-base-100"
+        <GlassButton
+          label={`Close ${title}`}
+          size={44}
+          fallbackColor={theme["base-100"]}
           onPress={onClose}
         >
-          <X size={18} color={theme["base-content"]} />
-        </TouchableOpacity>
+          <X size={22} color={theme["base-content"]} />
+        </GlassButton>
       </View>
     </View>
   );

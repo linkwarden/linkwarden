@@ -1,0 +1,19 @@
+diff --git a/node_modules/react-native-actions-sheet/dist/src/index.js b/node_modules/react-native-actions-sheet/dist/src/index.js
+index 0e124da4..db91a420 100644
+--- a/node_modules/react-native-actions-sheet/dist/src/index.js
++++ b/node_modules/react-native-actions-sheet/dist/src/index.js
+@@ -115,11 +115,12 @@ export default forwardRef(function ActionSheet(_a, ref) {
+         },
+     }), visible = _11.visible, setVisible = _11.setVisible;
+     var animations = useMemo(function () { return ({
+-        opacity: new Animated.Value(0),
++        // iOS never draws Liquid Glass in a view that starts out fully transparent
++        opacity: new Animated.Value(0.02),
+         translateY: new Animated.Value(0),
+         underlayTranslateY: new Animated.Value(100),
+         keyboardTranslate: new Animated.Value(0),
+-        routeOpacity: new Animated.Value(0),
++        routeOpacity: new Animated.Value(0.02),
+     }); }, []);
+     var animationListeners = useRef({});
+     var router = useRouter({
