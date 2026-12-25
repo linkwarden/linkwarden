@@ -10,6 +10,7 @@ import { IconWeight } from "@phosphor-icons/react";
 import oklchVariableToHex from "@/lib/client/oklchVariableToHex";
 import { Button } from "../ui/button";
 import { Separator } from "../ui/separator";
+import Checkbox from "../Checkbox";
 
 type Props = {
   onClose: Function;
@@ -106,6 +107,20 @@ export default function EditCollectionModal({
                 setCollection({ ...collection, description: e.target.value })
               }
             />
+          </div>
+
+          <div>
+            <Checkbox
+              label={t("hide_collection")}
+              state={collection.isHidden}
+              onClick={() =>
+                setCollection({
+                  ...collection,
+                  isHidden: !collection.isHidden,
+                })
+              }
+            />
+            <p className="text-neutral text-sm">{t("hide_collection_desc")}</p>
           </div>
         </div>
 

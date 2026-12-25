@@ -214,6 +214,8 @@
   "showing_count_results": "Showing {{count}} results",
   "showing_count_result": "Showing {{count}} result",
   "edit_collection_info": "Edit Collection Info",
+  "hide_collection": "Hide this collection's links",
+  "hide_collection_desc": "They only show up inside the collection, not on your dashboard, in search, or in All Links, Pinned and tag pages. Sub-collections aren't affected.",
   "share_and_collaborate": "Share and Collaborate",
   "view_team": "View Team",
   "team": "Team",

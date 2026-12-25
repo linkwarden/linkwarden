@@ -13,7 +13,7 @@ export default async function getLink(userId: number, query: LinkRequestQuery) {
   const POSTGRES_IS_ENABLED =
     process.env.DATABASE_URL?.startsWith("postgresql");
 
-  const { accessibleCollectionIds, memberCollectionIds } =
+  const { accessibleCollectionIds, visibleCollectionIds, memberCollectionIds } =
     await getAccessibleCollectionIds(userId);
 
   let order: Order[] = [{ id: "desc" }];
@@ -102,7 +102,12 @@ export default async function getLink(userId: number, query: LinkRequestQuery) {
     where: {
       AND: [
         {
-          collectionId: { in: accessibleCollectionIds },
+          // A hidden collection's links only show in the collection itself
+          collectionId: {
+            in: query.collectionId
+              ? accessibleCollectionIds
+              : visibleCollectionIds,
+          },
         },
         ...collectionCondition,
         {
