@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Platform,
-  Text,
-  TextInput,
-  TextInputProps,
-  View,
-} from "react-native";
+import { Animated, Platform, Text, TextInputProps, View } from "react-native";
 import { useColorScheme } from "nativewind";
 import { cn } from "@linkwarden/lib/utils";
 import { rawTheme, ThemeName } from "@/lib/colors";
@@ -14,6 +7,7 @@ import {
   VERIFICATION_CODE_LENGTH,
   verificationCodeFromInput,
 } from "@linkwarden/lib/verificationCode";
+import BaseTextInput from "./BaseTextInput";
 
 type Props = Omit<
   TextInputProps,
@@ -109,7 +103,7 @@ export default function VerificationCodeInput({
         })}
       </View>
 
-      <TextInput
+      <BaseTextInput
         {...props}
         value={value}
         onChangeText={(text) =>
