@@ -73,14 +73,20 @@ export default async function updateCollection(
     }
   }
 
-  const uniqueMembers = data.members.filter(
-    (e, i, a) =>
-      a.findIndex((el) => el.userId === e.userId) === i &&
-      e.userId !== collectionIsAccessible.ownerId
-  );
+  // members is optional: an update that does not send it (the collection
+  // info dialog) must leave the membership as it is, whoever joined or left
+  // since the dialog opened. An explicit list, [] included, replaces it.
+  const providedMembers = data.members;
+  const uniqueMembers = providedMembers
+    ? providedMembers.filter(
+        (e, i, a) =>
+          a.findIndex((el) => el.userId === e.userId) === i &&
+          e.userId !== collectionIsAccessible.ownerId
+      )
+    : [];
 
   const updatedCollection = await prisma.$transaction(async () => {
-    if (data.propagateToSubcollections) {
+    if (providedMembers !== undefined && data.propagateToSubcollections) {
       const getAllSubCollections = async (
         parentId: number
       ): Promise<{ id: number; ownerId: number }[]> => {
@@ -135,13 +141,15 @@ export default async function updateCollection(
       }
     }
 
-    await prisma.usersAndCollections.deleteMany({
-      where: {
-        collection: {
-          id: collectionId,
+    if (providedMembers !== undefined) {
+      await prisma.usersAndCollections.deleteMany({
+        where: {
+          collection: {
+            id: collectionId,
+          },
         },
-      },
-    });
+      });
+    }
 
     return await prisma.collection.update({
       where: {
@@ -166,14 +174,18 @@ export default async function updateCollection(
                   disconnect: true,
                 }
               : undefined,
-        members: {
-          create: uniqueMembers.map((e) => ({
-            user: { connect: { id: e.userId } },
-            canCreate: e.canCreate,
-            canUpdate: e.canUpdate,
-            canDelete: e.canDelete,
-          })),
-        },
+        ...(providedMembers !== undefined
+          ? {
+              members: {
+                create: uniqueMembers.map((e) => ({
+                  user: { connect: { id: e.userId } },
+                  canCreate: e.canCreate,
+                  canUpdate: e.canUpdate,
+                  canDelete: e.canDelete,
+                })),
+              },
+            }
+          : {}),
       },
       include: {
         _count: {

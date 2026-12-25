@@ -238,14 +238,16 @@ export const UpdateCollectionSchema = z.object({
   icon: z.string().trim().max(50).nullish(),
   iconWeight: z.string().trim().max(50).nullish(),
   parentId: z.union([z.number().int(), z.literal("root")]).nullish(),
-  members: z.array(
-    z.object({
-      userId: z.number(),
-      canCreate: z.boolean(),
-      canUpdate: z.boolean(),
-      canDelete: z.boolean(),
-    })
-  ),
+  members: z
+    .array(
+      z.object({
+        userId: z.number(),
+        canCreate: z.boolean(),
+        canUpdate: z.boolean(),
+        canDelete: z.boolean(),
+      })
+    )
+    .optional(),
   propagateToSubcollections: z.boolean().optional(),
 });
 

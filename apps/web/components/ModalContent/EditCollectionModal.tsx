@@ -36,19 +36,34 @@ export default function EditCollectionModal({
 
       const load = toast.loading(t("updating_collection"));
 
-      await updateCollection.mutateAsync(collection, {
-        onSettled: (data, error) => {
-          setSubmitLoader(false);
-          toast.dismiss(load);
-
-          if (error) {
-            toast.error(error.message);
-          } else {
-            onClose();
-            toast.success(t("updated"));
-          }
+      // Only the info fields: sending the members snapshot from when this
+      // dialog opened would drop anyone added to the collection since.
+      // Membership changes go through the sharing dialog.
+      await updateCollection.mutateAsync(
+        {
+          id: collection.id,
+          name: collection.name,
+          description: collection.description,
+          color: collection.color,
+          icon: collection.icon,
+          iconWeight: collection.iconWeight,
+          isPublic: collection.isPublic,
+          parentId: collection.parentId,
         },
-      });
+        {
+          onSettled: (data, error) => {
+            setSubmitLoader(false);
+            toast.dismiss(load);
+
+            if (error) {
+              toast.error(error.message);
+            } else {
+              onClose();
+              toast.success(t("updated"));
+            }
+          },
+        }
+      );
     }
   };
 
