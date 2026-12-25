@@ -16,6 +16,7 @@ import {
   Folder,
   ImageUp,
   Plus,
+  Tag,
 } from "lucide-react-native";
 import Input from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -232,9 +233,16 @@ const Main = (props: SheetProps<"add-link-sheet">) => {
               {link.tags.map((tag) => (
                 <View
                   key={tag.name}
-                  className="bg-base-200 rounded-md h-7 px-2 py-1"
+                  className="max-w-full flex-row items-center gap-1 rounded-lg bg-base-200 px-3 py-2"
                 >
-                  <Text numberOfLines={1} className="text-base-content">
+                  <Tag
+                    size={14}
+                    color={rawTheme[colorScheme as ThemeName]["neutral"]}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    className="shrink text-sm text-base-content"
+                  >
                     {tag.name}
                   </Text>
                 </View>
