@@ -24,6 +24,21 @@ onFlowComplete:
       NAME: ${output.linkName}
 - assertTrue: ${!!output.linkId}
 - runFlow: subflows/launch.yaml
+# Nothing is covered in this sheet and Enter closes the keyboard, so it has no
+# button for that
+- tapOn:
+    id: "server-picker"
+- tapOn: "Self-hosted"
+- tapOn:
+    id: "self-hosted-server-url"
+- waitForAnimationToEnd
+- assertNotVisible: "Hide keyboard"
+- pressKey: Enter
+- waitForAnimationToEnd
+- tapOn: "Close Self-hosted Server"
+- extendedWaitUntil:
+    notVisible: "Close Self-hosted Server"
+    timeout: 5000
 - runFlow: subflows/login.yaml
 # The dashboard's stats also have a "Links" label, so look inside the tab bar
 - runFlow:
@@ -53,7 +68,16 @@ onFlowComplete:
     when:
       platform: iOS
     commands:
-      - tapOn: "Hide keyboard"
+      # iOS takes Maestro's typing for a hardware keyboard, so the keyboard
+      # closes and opens again, and the button can move away from a tap
+      - retry:
+          maxRetries: 2
+          commands:
+            - waitForAnimationToEnd
+            - tapOn: "Hide keyboard"
+            - extendedWaitUntil:
+                notVisible: "Hide keyboard"
+                timeout: 3000
 - runFlow:
     when:
       platform: Android

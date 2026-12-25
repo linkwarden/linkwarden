@@ -32,7 +32,7 @@ import { rawTheme, ThemeName } from "@/lib/colors";
 import { seedFormatCache } from "@/lib/cache";
 import { useColorScheme } from "nativewind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSideInsets } from "@/lib/sideInsets";
+import { useSheetStyle } from "@/lib/sheetStyle";
 import SheetHeader from "./SheetHeader";
 
 const MIN_TAG_SEARCH_VERSION = "2.14.1";
@@ -178,6 +178,7 @@ const Main = (props: SheetProps<"add-link-sheet">) => {
 
       <View className="px-8 pb-5">
         <Input
+          hideKeyboardButton
           testID="new-link-url"
           placeholder="e.g. https://example.com"
           className="mb-4 bg-base-100"
@@ -188,6 +189,7 @@ const Main = (props: SheetProps<"add-link-sheet">) => {
 
         {showName ? (
           <Input
+            hideKeyboardButton
             testID="new-link-name"
             autoFocus
             placeholder="Name"
@@ -230,9 +232,9 @@ const Main = (props: SheetProps<"add-link-sheet">) => {
               {link.tags.map((tag) => (
                 <View
                   key={tag.name}
-                  className="bg-neutral rounded-md h-7 px-2 py-1"
+                  className="bg-base-200 rounded-md h-7 px-2 py-1"
                 >
-                  <Text numberOfLines={1} className="text-base-100">
+                  <Text numberOfLines={1} className="text-base-content">
                     {tag.name}
                   </Text>
                 </View>
@@ -247,6 +249,7 @@ const Main = (props: SheetProps<"add-link-sheet">) => {
 
         {showDescription ? (
           <Input
+            hideKeyboardButton
             autoFocus
             multiline
             textAlignVertical="top"
@@ -402,6 +405,7 @@ const Collections = () => {
         }
       />
       <Input
+        hideKeyboardButton
         placeholder="Search collections"
         className="mb-4 bg-base-100 mx-8"
         value={searchQuery}
@@ -542,6 +546,7 @@ const Tags = () => {
         }
       />
       <Input
+        hideKeyboardButton
         placeholder="Search tags"
         className="mb-4 bg-base-100 mx-8"
         value={searchQuery}
@@ -619,7 +624,7 @@ export default function AddLinkSheet() {
   const { colorScheme } = useColorScheme();
 
   const insets = useSafeAreaInsets();
-  const sideInsets = useSideInsets();
+  const sheetStyle = useSheetStyle();
 
   return (
     <ActionSheet
@@ -631,7 +636,7 @@ export default function AddLinkSheet() {
       initialRoute="main"
       containerStyle={{
         backgroundColor: rawTheme[colorScheme as ThemeName]["base-200"],
-        ...sideInsets,
+        ...sheetStyle,
       }}
       safeAreaInsets={insets}
     />

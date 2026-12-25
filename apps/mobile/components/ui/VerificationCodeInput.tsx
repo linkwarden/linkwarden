@@ -7,7 +7,7 @@ import {
   VERIFICATION_CODE_LENGTH,
   verificationCodeFromInput,
 } from "@linkwarden/lib/verificationCode";
-import BaseTextInput from "./BaseTextInput";
+import TextInputWithHideKeyboard from "./TextInputWithHideKeyboard";
 
 type Props = Omit<
   TextInputProps,
@@ -103,7 +103,7 @@ export default function VerificationCodeInput({
         })}
       </View>
 
-      <BaseTextInput
+      <TextInputWithHideKeyboard
         {...props}
         value={value}
         onChangeText={(text) =>

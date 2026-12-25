@@ -68,7 +68,9 @@ Pass them with `-e`, for example `yarn workspace @linkwarden/mobile e2e -e TEST_
 
 `close-sheet` opens the Edit Link sheet, which reaches the top of the screen, closes it with its close button, and checks that the link list takes a long press again. On the iPhone Duo's cover display, a close button left under the status area along the right edge opens Control Center instead. The flow adds a link named `Maestro sheet <timestamp>` and deletes it at the end.
 
-`hide-keyboard` types a description in the Edit Link sheet, hides the keyboard, and checks that Save works. On iPhone it uses the app's "Hide keyboard" button. On Android it checks that the app doesn't add one, since the system has its own, and goes back instead. The flow adds a link named `Maestro keyboard <timestamp>` and deletes it at the end. The emulator only shows its keyboard after `adb shell settings put secure show_ime_with_hard_keyboard 1`.
+`hide-keyboard` first checks that the Self-hosted Server sheet has no "Hide keyboard" button. Then it types a description in the Edit Link sheet, hides the keyboard, and checks that Save works. On iPhone it uses the app's "Hide keyboard" button. On Android it checks that the app doesn't add one, since the system has its own, and goes back instead. The flow adds a link named `Maestro keyboard <timestamp>` and deletes it at the end. The emulator only shows its keyboard after `adb shell settings put secure show_ime_with_hard_keyboard 1`.
+
+`full-height-sheet` opens the Delete Account sheet and taps near the top of the screen, which would close a sheet that is only as tall as its content. It never submits the form.
 
 ## Email verification flows
 

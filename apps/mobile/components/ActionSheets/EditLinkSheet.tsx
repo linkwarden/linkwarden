@@ -41,7 +41,7 @@ import {
 import { customHeadersFor } from "@/lib/customHeaders";
 import useTmpStore from "@/store/tmp";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useSideInsets } from "@/lib/sideInsets";
+import { useFullSheetHeight, useSheetStyle } from "@/lib/sheetStyle";
 import { useTags } from "@linkwarden/router/tags";
 import { isAtLeastInstanceVersion, useConfig } from "@linkwarden/router/config";
 import SheetHeader from "./SheetHeader";
@@ -125,6 +125,7 @@ const Main = (props: SheetProps<"edit-link-sheet">) => {
 
       <View className="px-8 pb-5">
         <Input
+          hideKeyboardButton
           placeholder="Name"
           className="mb-4 bg-base-100"
           value={link?.name || ""}
@@ -133,6 +134,7 @@ const Main = (props: SheetProps<"edit-link-sheet">) => {
 
         {props.payload?.link?.url && (
           <Input
+            hideKeyboardButton
             placeholder="URL"
             autoCapitalize="none"
             className="mb-4 bg-base-100"
@@ -172,9 +174,9 @@ const Main = (props: SheetProps<"edit-link-sheet">) => {
               {link.tags.map((tag) => (
                 <View
                   key={tag.id}
-                  className="bg-neutral rounded-md h-7 px-2 py-1"
+                  className="bg-base-200 rounded-md h-7 px-2 py-1"
                 >
-                  <Text numberOfLines={1} className="text-base-100">
+                  <Text numberOfLines={1} className="text-base-content">
                     {tag.name}
                   </Text>
                 </View>
@@ -187,6 +189,7 @@ const Main = (props: SheetProps<"edit-link-sheet">) => {
         </Button>
 
         <Input
+          hideKeyboardButton
           multiline
           textAlignVertical="top"
           placeholder="Description"
@@ -265,6 +268,7 @@ const Main = (props: SheetProps<"edit-link-sheet">) => {
 };
 
 const Collections = () => {
+  const maxHeight = useFullSheetHeight();
   const { auth } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState("");
   const router = useSheetRouter("edit-link-sheet");
@@ -329,7 +333,7 @@ const Collections = () => {
   );
 
   return (
-    <View className="max-h-[80vh]">
+    <View style={{ maxHeight }}>
       <SheetHeader
         title="Collection"
         onClose={() => {
@@ -352,6 +356,7 @@ const Collections = () => {
         }
       />
       <Input
+        hideKeyboardButton
         placeholder="Search collections"
         className="mb-4 bg-base-100 mx-8"
         value={searchQuery}
@@ -377,6 +382,7 @@ const Collections = () => {
 };
 
 const Tags = () => {
+  const maxHeight = useFullSheetHeight();
   const { auth } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState("");
   const router = useSheetRouter("edit-link-sheet");
@@ -482,7 +488,7 @@ const Tags = () => {
   );
 
   return (
-    <View className="max-h-[80vh]">
+    <View style={{ maxHeight }}>
       <SheetHeader
         title="Tags"
         onClose={() => {
@@ -505,6 +511,7 @@ const Tags = () => {
         }
       />
       <Input
+        hideKeyboardButton
         placeholder="Search tags"
         className="mb-4 bg-base-100 mx-8"
         value={searchQuery}
@@ -582,7 +589,7 @@ export default function EditLinkSheet() {
   const { colorScheme } = useColorScheme();
 
   const insets = useSafeAreaInsets();
-  const sideInsets = useSideInsets();
+  const sheetStyle = useSheetStyle({ fullHeight: true });
 
   return (
     <ActionSheet
@@ -594,7 +601,7 @@ export default function EditLinkSheet() {
       initialRoute="main"
       containerStyle={{
         backgroundColor: rawTheme[colorScheme as ThemeName]["base-200"],
-        ...sideInsets,
+        ...sheetStyle,
       }}
       safeAreaInsets={insets}
     />

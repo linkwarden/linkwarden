@@ -6,14 +6,11 @@ import {
   Pressable,
   TextInput,
   TextInputProps,
-  TouchableOpacity,
 } from "react-native";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { SymbolView } from "expo-symbols";
 import { useColorScheme } from "nativewind";
 import { rawTheme, ThemeName } from "@/lib/colors";
-
-const BUTTON_SIZE = 48;
+import GlassButton from "./GlassButton";
 
 function HideKeyboardButton({
   inputID,
@@ -36,32 +33,18 @@ function HideKeyboardButton({
           if (event.nativeEvent.layout.height > 0) onReady();
         }}
       >
-        <TouchableOpacity
-          activeOpacity={0.5}
-          accessibilityRole="button"
-          accessibilityLabel="Hide keyboard"
+        <GlassButton
+          label="Hide keyboard"
+          size={48}
+          fallbackColor={theme["neutral-content"]}
           onPress={Keyboard.dismiss}
         >
-          <GlassView
-            colorScheme={colorScheme}
-            style={{
-              width: BUTTON_SIZE,
-              height: BUTTON_SIZE,
-              borderRadius: BUTTON_SIZE / 2,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: isLiquidGlassAvailable()
-                ? undefined
-                : theme["neutral-content"],
-            }}
-          >
-            <SymbolView
-              name="keyboard.chevron.compact.down"
-              tintColor={theme["base-content"]}
-              size={24}
-            />
-          </GlassView>
-        </TouchableOpacity>
+          <SymbolView
+            name="keyboard.chevron.compact.down"
+            tintColor={theme["base-content"]}
+            size={24}
+          />
+        </GlassButton>
       </Pressable>
     </InputAccessoryView>
   );
