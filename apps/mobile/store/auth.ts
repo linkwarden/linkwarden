@@ -610,8 +610,6 @@ const useAuthStore = create<AuthStore>((set, get) => ({
 
     await SecureStore.deleteItemAsync("TOKEN");
 
-    queryClient.cancelQueries();
-    queryClient.clear();
     await queryPersister.removeClient?.();
 
     await clearCache();
@@ -626,6 +624,10 @@ const useAuthStore = create<AuthStore>((set, get) => ({
         status: "unauthenticated",
       },
     });
+
+    // Only once signed out, or requests still in flight are sent again with the old session
+    queryClient.cancelQueries();
+    queryClient.clear();
 
     get().fetchInstanceInfo(nextInstance);
 

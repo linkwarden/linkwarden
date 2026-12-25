@@ -23,11 +23,13 @@ const useUser = (auth?: MobileAuth) => {
 
   return useQuery({
     queryKey: ["user"],
-    queryFn: async () => {
+    queryFn: async (context) => {
       const response = await fetch(
         url,
         auth?.session
           ? {
+              // Hung requests that aren't aborted use up iOS's connections to the server
+              signal: context.signal,
               headers: {
                 Authorization: `Bearer ${auth.session}`,
               },

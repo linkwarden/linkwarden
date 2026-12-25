@@ -65,11 +65,13 @@ const useConfig = (auth?: MobileAuth) => {
     queryKey: ["config", auth?.instance ?? "web"],
     enabled:
       !isMobile || (auth.status === "authenticated" && Boolean(auth.instance)),
-    queryFn: async () => {
+    queryFn: async (context) => {
       const response = await fetch(
         (auth?.instance ? auth.instance : "") + "/api/v1/config",
         auth?.session
           ? {
+              // Hung requests that aren't aborted use up iOS's connections to the server
+              signal: context.signal,
               headers: {
                 Authorization: `Bearer ${auth.session}`,
               },
