@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startIndexing } from "./linkIndexing";
 import getLinkBatch from "../lib/getLinkBatch";
 import { prisma } from "@linkwarden/prisma";
+import { meiliClient } from "@linkwarden/lib/meilisearchClient";
 import { delay } from "@linkwarden/lib/utils";
 import { MEILI_INDEX_VERSION } from "@linkwarden/lib/constants";
 
@@ -17,8 +18,9 @@ const { linksIndex } = vi.hoisted(() => ({
 
 vi.mock("@linkwarden/lib/meilisearchClient", () => ({
   meiliClient: {
-    getIndex: vi.fn().mockResolvedValue({}),
+    getIndex: vi.fn().mockResolvedValue({ primaryKey: "id" }),
     createIndex: vi.fn(),
+    updateIndex: vi.fn(),
     index: vi.fn(() => linksIndex),
   },
 }));
@@ -122,6 +124,68 @@ describe("startIndexing", () => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  const meiliError = (code: string) =>
+    Object.assign(new Error(code), { cause: { code } });
+
+  const resetsIndexVersion = () =>
+    vi
+      .mocked(prisma.link.updateMany)
+      .mock.calls.some(([args]) => args?.data?.indexVersion === null);
+
+  it("indexes every link again when the links index is missing", async () => {
+    vi.mocked(meiliClient!.getIndex).mockRejectedValueOnce(
+      meiliError("index_not_found")
+    );
+    vi.mocked(prisma.link.updateMany).mockResolvedValueOnce({ count: 3 });
+    await runOneBatch();
+    expect(prisma.link.updateMany).toHaveBeenCalledWith({
+      where: { indexVersion: { not: null } },
+      data: { indexVersion: null },
+    });
+    expect(meiliClient!.createIndex).toHaveBeenCalledWith("links", {
+      primaryKey: "id",
+    });
+  });
+
+  it("indexes every link again when Meilisearch made the index itself", async () => {
+    vi.mocked(meiliClient!.getIndex).mockResolvedValueOnce({
+      primaryKey: null,
+    } as any);
+    vi.mocked(prisma.link.updateMany).mockResolvedValueOnce({ count: 3 });
+    await runOneBatch();
+    expect(resetsIndexVersion()).toBe(true);
+    expect(meiliClient!.createIndex).not.toHaveBeenCalled();
+    expect(meiliClient!.updateIndex).toHaveBeenCalledWith("links", {
+      primaryKey: "id",
+    });
+  });
+
+  it("doesn't set up the index when marking links fails", async () => {
+    vi.mocked(meiliClient!.getIndex).mockRejectedValueOnce(
+      meiliError("index_not_found")
+    );
+    vi.mocked(prisma.link.updateMany).mockRejectedValueOnce(
+      new Error("database unavailable")
+    );
+    await expect(startIndexing()).rejects.toThrow("database unavailable");
+    expect(meiliClient!.createIndex).not.toHaveBeenCalled();
+  });
+
+  it("leaves links alone when Meilisearch fails for another reason", async () => {
+    vi.mocked(meiliClient!.getIndex).mockRejectedValueOnce(
+      meiliError("invalid_api_key")
+    );
+    await runOneBatch();
+    expect(resetsIndexVersion()).toBe(false);
+  });
+
+  it("leaves links alone when the links index exists", async () => {
+    await runOneBatch();
+    expect(resetsIndexVersion()).toBe(false);
+    expect(meiliClient!.createIndex).not.toHaveBeenCalled();
+    expect(meiliClient!.updateIndex).not.toHaveBeenCalled();
   });
 
   it("does not send the collection owner's password hash to Meilisearch", async () => {

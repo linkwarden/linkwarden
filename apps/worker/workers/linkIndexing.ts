@@ -4,6 +4,7 @@ import { prisma } from "@linkwarden/prisma";
 import getLinkBatch from "../lib/getLinkBatch";
 import { MEILI_INDEX_VERSION } from "@linkwarden/lib/constants";
 import { linksToIndexWhere } from "@linkwarden/lib/linksToIndex";
+import type { MeiliSearchApiError } from "meilisearch";
 
 const takeCount = Number(process.env.INDEX_TAKE_COUNT || "") || 50;
 
@@ -46,14 +47,39 @@ async function setupLinksIndexSchema() {
   if (!meiliClient) return;
 
   let linksIndexExists = true;
+  let linksIndexIsNew = false;
   try {
-    await meiliClient.getIndex("links");
+    const linksIndex = await meiliClient.getIndex("links");
+    // Meilisearch makes an index with no primary key, and no documents, when
+    // documents are added to one that's missing
+    linksIndexIsNew = !linksIndex.primaryKey;
   } catch (err) {
     linksIndexExists = false;
+    linksIndexIsNew =
+      (err as MeiliSearchApiError)?.cause?.code === "index_not_found";
+  }
+
+  // A new index is empty, so links marked as indexed are sent again. Done
+  // before the index is set up, so a reset that fails is tried on the next start
+  if (linksIndexIsNew) {
+    const { count } = await prisma.link.updateMany({
+      where: { indexVersion: { not: null } },
+      data: { indexVersion: null },
+    });
+
+    if (count > 0)
+      console.log(
+        "\x1b[34m%s\x1b[0m",
+        `The links index was missing or had no primary key, so ${count} link${
+          count === 1 ? "" : "s"
+        } will be indexed again.`
+      );
   }
 
   if (!linksIndexExists) {
     await meiliClient.createIndex("links", { primaryKey: "id" });
+  } else if (linksIndexIsNew) {
+    await meiliClient.updateIndex("links", { primaryKey: "id" });
   }
 
   const updateFilterableAttributes = await meiliClient
