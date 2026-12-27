@@ -111,6 +111,7 @@ const config: ExpoConfig = {
     "./plugins/with-network-security-config",
     "./plugins/with-gradle-memory",
     "./plugins/with-ignore-restored-share",
+    "./plugins/with-bold-text-measurement",
     "expo-font",
     "expo-web-browser",
     "expo-apple-authentication",
