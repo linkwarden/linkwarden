@@ -52,7 +52,18 @@ async function setupLinksIndexSchema() {
   }
 
   if (!linksIndexExists) {
-    await meiliClient.createIndex("links", { primaryKey: "id" });
+    // createIndex is an async Meilisearch task. Wait for it before touching
+    // the index, otherwise the settings updates (or the first addDocuments)
+    // can auto-create "links" with an inferred/null primary key, which
+    // permanently breaks indexing until the index is manually repaired.
+    const createTask = await meiliClient.createIndex("links", {
+      primaryKey: "id",
+    });
+    await meiliClient
+      .index("links")
+      .waitForTask(createTask.taskUid, {
+        timeOutMs: Number(process.env.MEILI_TIMEOUT) || 1000000,
+      });
   }
 
   const updateFilterableAttributes = await meiliClient
