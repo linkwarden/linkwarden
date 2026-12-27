@@ -90,7 +90,7 @@ export default async function importFromWallabag(
       await prisma.link.create({
         data: {
           pinnedBy: link.is_starred ? { connect: { id: userId } } : undefined,
-          url: shortenText(link.url?.trim(), 2047),
+          url: link.url?.trim(),
           name: shortenText(link.title?.trim(), 254) || "",
           textContent: shortenText(link.content?.trim(), 2047) || "",
           // Wallabag writes the offset without a colon (+0200), which the

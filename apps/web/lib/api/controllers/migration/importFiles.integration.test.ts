@@ -955,16 +955,18 @@ describe.sequential("import files integration", () => {
   describe("text cut to fit", () => {
     // Text that runs past `length` with an emoji across the cut. An emoji is
     // two UTF-16 units, so a plain cut keeps half of it, which the database
-    // refuses. What's saved is the text before the emoji.
+    // refuses. What's saved is the text before the emoji. Addresses are not
+    // cut to fit, so a long one is saved whole.
     const pastLimit = (length: number, letter: string) =>
       letter.repeat(length - 1) + "😀 and more";
     const kept = (length: number, letter: string) => letter.repeat(length - 1);
 
     const start = "https://example.com/";
-    const longUrl = start + "u".repeat(2047 - start.length - 1) + "😀/more";
-    const keptUrl = start + "u".repeat(2047 - start.length - 1);
+    const longUrl = start + "u".repeat(3702 - start.length - 7) + "😀/more";
 
-    it("saves a bookmark whose folder, address, title, description and tag are cut through an emoji", async () => {
+    expect(longUrl.length).toBe(3702);
+
+    it("saves a bookmark whose folder, title, description and tag are cut through an emoji and keeps a long address whole", async () => {
       const user = await createTestUser();
 
       const result = await importFromHTMLFile(
@@ -1004,7 +1006,7 @@ describe.sequential("import files integration", () => {
         },
         {
           collection: "Imports",
-          url: keptUrl,
+          url: longUrl,
           name: kept(254, "n"),
           description: kept(254, "d"),
           tags: [kept(49, "t")],
@@ -1012,7 +1014,7 @@ describe.sequential("import files integration", () => {
       ]);
     });
 
-    it("restores a backup whose collection and link details are cut through an emoji", async () => {
+    it("restores a backup whose collection and other link details are cut through an emoji and keeps a long address whole", async () => {
       const user = await createTestUser();
 
       const result = await importFromLinkwarden(
@@ -1056,7 +1058,7 @@ describe.sequential("import files integration", () => {
       ).toEqual([
         {
           collection: [kept(254, "f"), kept(254, "c"), kept(50, "#")],
-          url: keptUrl,
+          url: longUrl,
           name: kept(254, "n"),
           description: kept(254, "d"),
           tags: [kept(49, "t")],
@@ -1064,7 +1066,7 @@ describe.sequential("import files integration", () => {
       ]);
     });
 
-    it("saves a Wallabag entry whose address, title, content and tag are cut through an emoji", async () => {
+    it("saves a Wallabag entry whose title, content and tag are cut through an emoji and keeps a long address whole", async () => {
       const user = await createTestUser();
 
       const result = await importFromWallabag(
@@ -1092,7 +1094,7 @@ describe.sequential("import files integration", () => {
         }))
       ).toEqual([
         {
-          url: keptUrl,
+          url: longUrl,
           name: kept(254, "n"),
           textContent: kept(2047, "c"),
           tags: [kept(49, "t")],
@@ -1100,7 +1102,7 @@ describe.sequential("import files integration", () => {
       ]);
     });
 
-    it("saves an Omnivore item whose address, title, description and label are cut through an emoji", async () => {
+    it("saves an Omnivore item whose title, description and label are cut through an emoji and keeps a long address whole", async () => {
       const user = await createTestUser();
 
       const result = await importFromOmnivore(
@@ -1127,7 +1129,7 @@ describe.sequential("import files integration", () => {
         }))
       ).toEqual([
         {
-          url: keptUrl,
+          url: longUrl,
           name: kept(254, "n"),
           description: kept(2047, "d"),
           tags: [kept(49, "t")],
@@ -1135,7 +1137,7 @@ describe.sequential("import files integration", () => {
       ]);
     });
 
-    it("saves a Pocket row whose address, title and tag are cut through an emoji", async () => {
+    it("saves a Pocket row whose title and tag are cut through an emoji and keeps a long address whole", async () => {
       const user = await createTestUser();
 
       const result = await importFromPocket(
@@ -1159,7 +1161,7 @@ describe.sequential("import files integration", () => {
         }))
       ).toEqual([
         {
-          url: keptUrl,
+          url: longUrl,
           name: kept(254, "n"),
           tags: [kept(50, "t")],
         },
