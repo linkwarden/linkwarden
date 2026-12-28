@@ -1,6 +1,12 @@
 import { fakeBrowser } from "@webext-core/fake-browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearConfig, getConfig, isConfigured, saveConfig } from "./config.ts";
+import {
+  clearConfig,
+  getConfig,
+  isConfigured,
+  normalizeBaseUrl,
+  saveConfig,
+} from "./config.ts";
 
 const DEFAULTS = {
   baseUrl: "",
@@ -54,6 +60,22 @@ describe("config", () => {
 
     await saveConfig({ ...SAVED, baseUrl: "" });
     expect(await isConfigured()).toBe(false);
+  });
+
+  it("reads a saved address as requests need it", async () => {
+    // Saved before addresses were normalized on the options form
+    await saveConfig({ ...SAVED, baseUrl: "https:/links.example.com/" });
+
+    expect((await getConfig()).baseUrl).toBe("https://links.example.com");
+  });
+
+  it("normalizes an address and keeps the path of an instance under one", () => {
+    expect(normalizeBaseUrl(" https:/links.example.com ")).toBe(
+      "https://links.example.com"
+    );
+    expect(normalizeBaseUrl("https://example.com/linkwarden/")).toBe(
+      "https://example.com/linkwarden"
+    );
   });
 
   it("signs the extension out on clear", async () => {

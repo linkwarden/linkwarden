@@ -24,6 +24,7 @@ import {
   clearConfig,
   getConfig,
   isConfigured,
+  normalizeBaseUrl,
   saveConfig,
 } from "../lib/config.ts";
 import { configType } from "../lib/validators/config.ts";
@@ -126,7 +127,7 @@ const OptionsForm = ({
 
   const { mutate: onSubmit, isPending } = useMutation({
     mutationFn: async (values: optionsFormValues) => {
-      values.baseUrl = values.baseUrl.replace(/\/$/, "");
+      values.baseUrl = normalizeBaseUrl(values.baseUrl);
       // Do API call to test the connection and save the values
 
       if (values.method === "apiKey") {
