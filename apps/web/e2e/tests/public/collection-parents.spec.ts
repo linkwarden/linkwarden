@@ -168,6 +168,34 @@ test.describe(
       expect(await parentOf(request, owner, c.id)).toBeNull();
     });
 
+    test("A link's collection shows its full path on hover, and a collection's page the collections above it", async ({
+      page,
+      request,
+    }) => {
+      const owner = await createUser(request, "owner");
+      const a = await createNestedCollection(request, owner);
+      const b = await createNestedCollection(request, owner, a.id);
+      const c = await createNestedCollection(request, owner, b.id);
+      await createLink(request, owner, c.id);
+
+      await login(page, owner);
+
+      // The link's card names its collection, with the full path as its title
+      const cardCollection = page.locator(
+        `a[href="/collections/${c.id}"][title="${a.name} / ${b.name} / ${c.name}"]`
+      );
+      await expect(cardCollection).toHaveText(c.name);
+      await cardCollection.click();
+      await expect(page).toHaveURL(`/collections/${c.id}`);
+
+      // Each collection above is a link to it
+      const path = page.getByRole("navigation", { name: "Collection path" });
+      await expect(path).toHaveText(`${a.name}/${b.name}/`);
+      await path.getByRole("link", { name: a.name }).click();
+      await expect(page).toHaveURL(`/collections/${a.id}`);
+      await expect(path).toBeHidden();
+    });
+
     test("The sidebar opens every parent of a nested collection and counts the links below it", async ({
       page,
       request,

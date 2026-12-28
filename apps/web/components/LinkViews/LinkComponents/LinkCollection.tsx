@@ -6,6 +6,7 @@ import {
 import { IconWeight } from "@phosphor-icons/react";
 import Link from "next/link";
 import React from "react";
+import useCollectionParents from "@/hooks/useCollectionParents";
 
 function LinkCollection({
   link,
@@ -16,6 +17,8 @@ function LinkCollection({
   collection: CollectionIncludingMembersAndLinkCount;
   isPublicRoute: boolean;
 }) {
+  const parents = useCollectionParents(link.collection.id ?? undefined);
+
   return !isPublicRoute && collection?.name ? (
     <>
       <Link
@@ -24,7 +27,9 @@ function LinkCollection({
           e.stopPropagation();
         }}
         className="flex items-center gap-1 max-w-full w-fit hover:opacity-70 duration-100 select-none"
-        title={collection?.name}
+        title={[...parents.map((parent) => parent.name), collection.name].join(
+          " / "
+        )}
       >
         {link.collection.icon ? (
           <Icon
