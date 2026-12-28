@@ -4,15 +4,28 @@ type Props<T> = {
   options: T[];
   onEnter: (option: T | null) => void;
   onClose: () => void;
+  // The highlight starts over whenever this changes. By default that's the
+  // options; a tree list passes its search, so opening or closing a branch
+  // under the highlighted row keeps it highlighted.
+  resetKey?: unknown;
 };
 
-export function useListboxKeys<T>({ options, onEnter, onClose }: Props<T>) {
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+export function useListboxKeys<T>({
+  options,
+  onEnter,
+  onClose,
+  resetKey = options,
+}: Props<T>) {
+  const [highlighted, setActiveIndex] = useState<number | null>(null);
   const listId = useId();
+
+  // A highlight past the end of a list that got shorter is no highlight.
+  const activeIndex =
+    highlighted !== null && highlighted < options.length ? highlighted : null;
 
   const optionId = (index: number) => `${listId}-${index}`;
 
-  useEffect(() => setActiveIndex(null), [options]);
+  useEffect(() => setActiveIndex(null), [resetKey]);
 
   useEffect(() => {
     if (activeIndex === null) return;

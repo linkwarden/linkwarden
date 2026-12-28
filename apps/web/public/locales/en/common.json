@@ -323,6 +323,8 @@
   "hide_options": "Hide Options",
   "create_link": "Create Link",
   "new_sub_collection": "New Sub-Collection",
+  "show_subcollections": "Show subcollections",
+  "hide_subcollections": "Hide subcollections",
   "for_collection": "For {{name}}",
   "create_new_collection": "Create a New Collection",
   "color": "Color",

@@ -214,7 +214,7 @@ test.describe(
       }
     });
 
-    test("The collection picker shows a nested collection's full path, top level first", async ({
+    test("The collection picker opens the chosen collection's branch and shows it under its parents", async ({
       page,
       request,
     }) => {
@@ -231,8 +231,43 @@ test.describe(
       await page.goto(`/collections/${deepest.id}`);
 
       const menu = await openCollectionPicker(page);
+      const rows = menu.locator('[id*="-option-"]');
+      const row = (collection: { name: string }) =>
+        rows.filter({ hasText: collection.name });
+
+      // The page's collection is the chosen one, so its parents are open
+      await expect(row(deepest)).toBeVisible();
+      const shown = await rows.allTextContents();
+      const positions = path.map((c) =>
+        shown.findIndex((text) => text.startsWith(c.name))
+      );
+      expect(positions).toEqual(path.map((_, level) => positions[0] + level));
+
+      const indents = await Promise.all(
+        path.map((c) =>
+          row(c).evaluate((el) =>
+            parseFloat((el as HTMLElement).style.paddingLeft)
+          )
+        )
+      );
+      for (let level = 1; level < path.length; level++) {
+        expect(indents[level]).toBeGreaterThan(indents[level - 1]);
+      }
+
+      // A search shows the match under its parents
       await page.keyboard.type(deepest.name);
-      await expect(menu).toContainText(path.map((c) => c.name).join(" > "));
+      await expect(rows).toHaveText(path.map((c) => new RegExp(`^${c.name}`)));
+
+      // A match whose sub-collections don't match shows its branch closed
+      await page.keyboard.press("ControlOrMeta+A");
+      await page.keyboard.type(path[1].name);
+      await expect(rows).toHaveText(
+        path.slice(0, 2).map((c) => new RegExp(`^${c.name}`))
+      );
+      const branch = (collection: { name: string }) =>
+        row(collection).getByRole("button");
+      await expect(branch(path[0])).toHaveAttribute("aria-expanded", "true");
+      await expect(branch(path[1])).toHaveAttribute("aria-expanded", "false");
     });
 
     test("Renaming a sub-collection keeps it under its parent", async ({
@@ -415,7 +450,6 @@ test.describe(
       const menu = await openCollectionPicker(page);
       await page.keyboard.type(child.name);
       await expect(menu).toContainText(child.name);
-      await expect(menu).not.toContainText(`> ${child.name}`);
       await expect(menu).not.toContainText(parent.name);
     });
 
@@ -462,12 +496,16 @@ test.describe(
       await page.goto(`/collections/${x.id}`);
       await expect(sidebarEntry(page, top)).toBeVisible();
 
-      // The collection picker names each one by its path through the other,
+      // The collection picker lists each one once, one under the other,
       // without coming back round to itself
       const menu = await openCollectionPicker(page);
-      await expect(menu).toContainText(`${y.name} > ${x.name}`);
-      await expect(menu).toContainText(`${x.name} > ${y.name}`);
-      await expect(menu).not.toContainText(`${x.name} > ${y.name} > ${x.name}`);
+      const rows = menu.locator('[id*="-option-"]');
+      for (const collection of [x, y]) {
+        await page.keyboard.type(collection.name);
+        await expect(rows.filter({ hasText: collection.name })).toHaveCount(1);
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.press("Backspace");
+      }
 
       expect(errors).toEqual([]);
     });

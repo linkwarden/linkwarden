@@ -70,7 +70,7 @@ test.describe("Popup", () => {
     });
   });
 
-  test("Lists a sub-collection under its full path and saves into it", async ({
+  test("Lists a sub-collection under its parents and saves into it", async ({
     request,
     signIn,
     openWebPage,
@@ -95,8 +95,32 @@ test.describe("Popup", () => {
 
     const popup = await openPopup(target);
     await popup.getByRole("button", { name: "Collection" }).click();
-    const option = popup.getByRole("option", { name: /^Long reads/ });
-    await expect(option).toContainText("Reading > Articles > Long reads");
+
+    // The list opens with the branches closed
+    const options = popup.getByRole("option");
+    await expect(options).toHaveText(["Reading"]);
+    await options
+      .filter({ hasText: "Reading" })
+      .getByRole("button", { name: "Show subcollections" })
+      .click();
+    await expect(options).toHaveText(["Reading", "Articles"]);
+
+    // A match whose sub-collections don't match shows its branch closed
+    const search = popup.getByPlaceholder("Search Collection...");
+    await search.fill("Articles");
+    await expect(options).toHaveText(["Reading", "Articles"]);
+    await expect(
+      options.filter({ hasText: "Articles" }).getByRole("button")
+    ).toHaveAttribute("aria-expanded", "false");
+
+    // A search shows the match under its parents
+    await search.fill("Long");
+    await expect(options).toHaveText(["Reading", "Articles", "Long reads"]);
+    const option = popup.getByRole("option", { name: /Long reads$/ });
+    await expect(option).toHaveAttribute(
+      "title",
+      "Reading > Articles > Long reads"
+    );
     await option.click();
     await popup.getByRole("button", { name: "Save" }).click();
     await expect(
@@ -154,14 +178,20 @@ test.describe("Popup", () => {
     const popup = await openPopup(target);
     await popup.getByRole("button", { name: "Collection" }).click();
 
-    // Each one is named by its path through the other, without coming back
-    // round to itself
-    await expect(popup.getByRole("option", { name: /^First/ })).toHaveText(
-      "FirstSecond > First"
-    );
-    await expect(popup.getByRole("option", { name: /^Second/ })).toHaveText(
-      "SecondFirst > Second"
-    );
+    // Each one is listed once, with its path through the other, without
+    // coming back round to itself
+    const search = popup.getByPlaceholder("Search Collection...");
+    for (const [name, path] of [
+      ["First", "Second > First"],
+      ["Second", "First > Second"],
+    ]) {
+      await search.fill(name);
+      const option = popup.getByRole("option", {
+        name: new RegExp(`${name}$`),
+      });
+      await expect(option).toHaveCount(1);
+      await expect(option).toHaveAttribute("title", path);
+    }
   });
 
   test("Points out a link that was already saved", async ({
