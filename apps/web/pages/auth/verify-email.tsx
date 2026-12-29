@@ -30,8 +30,6 @@ const VerifyEmail = () => {
         toast.error(t("invalid_token"));
       }
     });
-
-    console.log(token);
   }, []);
 
   return <></>;
