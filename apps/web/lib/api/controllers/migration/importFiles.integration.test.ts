@@ -562,11 +562,12 @@ describe.sequential("import files integration", () => {
       const result = await importFromLinkwarden(target.id, file);
       expect(result).toEqual({ response: "Success.", status: 200 });
 
-      // Collections come back flattened, in the order the backup lists them,
-      // which exportData leaves to the database
+      // Collections are created in the order the backup lists them, which
+      // exportData leaves to the database
       const collections = await prisma.collection.findMany({
         where: { ownerId: target.id },
         orderBy: { id: "asc" },
+        include: { parent: true },
       });
       expect(collections.map((collection) => collection.name)).toEqual(
         (JSON.parse(file) as Backup).collections.map(
@@ -575,22 +576,22 @@ describe.sequential("import files integration", () => {
       );
       expect(
         collections
-          .map(({ name, description, color, parentId }) => ({
+          .map(({ name, description, color, parent }) => ({
             name,
             description,
             color,
-            parentId,
+            parent: parent?.name ?? null,
           }))
           .sort((a, b) => a.name.localeCompare(b.name))
       ).toEqual([
-        { name: "Child", description: "", color: "#0ea5e9", parentId: null },
+        { name: "Child", description: "", color: "#0ea5e9", parent: "Reading" },
         {
           name: "Reading",
           description: "Long reads",
           color: "#123456",
-          parentId: null,
+          parent: null,
         },
-        { name: "Recipes", description: "", color: "#0ea5e9", parentId: null },
+        { name: "Recipes", description: "", color: "#0ea5e9", parent: null },
       ]);
 
       const links = await linksById(target.id);
@@ -659,6 +660,55 @@ describe.sequential("import files integration", () => {
           .sort((a, b) => b.collectionOrder - a.collectionOrder)
           .map((link) => link.name)
       ).toEqual(["Reading 2024", "Uploaded file", "Reading 2020"]);
+    });
+
+    it("nests the collections of a backup that lists sub-collections before their parents", async () => {
+      const user = await createTestUser();
+
+      const result = await importFromLinkwarden(
+        user.id,
+        JSON.stringify({
+          collections: [
+            { id: 30, name: "Bread", parentId: 20, links: [] },
+            { id: 20, name: "Baking", parentId: 10, links: [] },
+            { id: 10, name: "Recipes", parentId: null, links: [] },
+            // Its parent belongs to another account, so it isn't in the backup
+            { id: 40, name: "Shared", parentId: 99, links: [] },
+          ],
+          pinnedLinks: [],
+        })
+      );
+      expect(result).toEqual({ response: "Success.", status: 200 });
+
+      expect(await collectionsById(user.id)).toEqual([
+        ["Bread", "Baking"],
+        ["Baking", "Recipes"],
+        ["Recipes", null],
+        ["Shared", null],
+      ]);
+    });
+
+    it("keeps a collection of a backup at the top level when nesting it would close a parent cycle", async () => {
+      const user = await createTestUser();
+
+      const result = await importFromLinkwarden(
+        user.id,
+        JSON.stringify({
+          collections: [
+            { id: 1, name: "First", parentId: 2, links: [] },
+            { id: 2, name: "Second", parentId: 1, links: [] },
+            { id: 3, name: "Itself", parentId: 3, links: [] },
+          ],
+          pinnedLinks: [],
+        })
+      );
+      expect(result).toEqual({ response: "Success.", status: 200 });
+
+      expect(await collectionsById(user.id)).toEqual([
+        ["First", "Second"],
+        ["Second", null],
+        ["Itself", null],
+      ]);
     });
 
     // Tags were once looked up by their name as written but created trimmed, so a

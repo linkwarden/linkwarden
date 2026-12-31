@@ -5,6 +5,7 @@ import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
 import { COLLECTION_ORDER_STEP } from "@linkwarden/lib/linkOrder";
 import { shortenText } from "@linkwarden/lib/shortenText";
 import oldestFirst from "@/lib/api/oldestFirst";
+import getCollectionAncestorIds from "@/lib/api/getCollectionAncestorIds";
 
 export default async function importFromLinkwarden(
   userId: number,
@@ -38,6 +39,9 @@ export default async function importFromLinkwarden(
     // all of them exist, so they can go in oldest first.
     const links: { link: LinksIncludingTags; collectionId: number }[] = [];
 
+    // The new id of each collection, by the id it has in the backup
+    const newCollectionIds = new Map<number, number>();
+
     // Import collections
     for (const e of data.collections) {
       e.name = e.name.trim();
@@ -60,11 +64,33 @@ export default async function importFromLinkwarden(
         },
       });
 
+      newCollectionIds.set(e.id, newCollection.id);
+
       createFolder({ filePath: `archives/${newCollection.id}` });
 
       for (const link of e.links) {
         links.push({ link, collectionId: newCollection.id });
       }
+    }
+
+    // Nest the collections once all of them exist, since a backup can list a
+    // sub-collection before its parent. One whose parent isn't in the backup
+    // stays at the top level.
+    for (const e of data.collections) {
+      const collectionId = newCollectionIds.get(e.id);
+      const parentId = e.parentId && newCollectionIds.get(e.parentId);
+
+      if (!collectionId || !parentId) continue;
+
+      // A collection saved in a parent cycle before those were rejected would
+      // be hidden in the sidebar, so the link that closes the cycle is left out
+      if ((await getCollectionAncestorIds(parentId)).has(collectionId))
+        continue;
+
+      await prisma.collection.update({
+        where: { id: collectionId },
+        data: { parent: { connect: { id: parentId } } },
+      });
     }
 
     // The collections were just created, so their links can be numbered as
