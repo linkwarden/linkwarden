@@ -79,7 +79,7 @@ export default async function updateCollection(
       e.userId !== collectionIsAccessible.ownerId
   );
 
-  const updatedCollection = await prisma.$transaction(async () => {
+  const updatedCollection = await prisma.$transaction(async (tx) => {
     if (data.propagateToSubcollections) {
       const getAllSubCollections = async (
         parentId: number
@@ -91,7 +91,7 @@ export default async function updateCollection(
         const seen = new Set<number>(frontier);
 
         while (frontier.length > 0) {
-          const children = await prisma.collection.findMany({
+          const children = await tx.collection.findMany({
             where: { parentId: { in: frontier } },
             select: { id: true, ownerId: true },
           });
@@ -113,7 +113,7 @@ export default async function updateCollection(
       const subCollections = await getAllSubCollections(collectionId);
 
       for (const sub of subCollections) {
-        await prisma.usersAndCollections.deleteMany({
+        await tx.usersAndCollections.deleteMany({
           where: { collectionId: sub.id },
         });
 
@@ -122,7 +122,7 @@ export default async function updateCollection(
         );
 
         if (subMembers.length > 0) {
-          await prisma.usersAndCollections.createMany({
+          await tx.usersAndCollections.createMany({
             data: subMembers.map((e) => ({
               userId: e.userId,
               collectionId: sub.id,
@@ -135,7 +135,7 @@ export default async function updateCollection(
       }
     }
 
-    await prisma.usersAndCollections.deleteMany({
+    await tx.usersAndCollections.deleteMany({
       where: {
         collection: {
           id: collectionId,
@@ -143,7 +143,7 @@ export default async function updateCollection(
       },
     });
 
-    return await prisma.collection.update({
+    return await tx.collection.update({
       where: {
         id: collectionId,
       },
