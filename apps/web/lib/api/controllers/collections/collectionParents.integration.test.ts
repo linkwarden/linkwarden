@@ -792,6 +792,47 @@ describe.skipIf(!process.env.DATABASE_URL)(
           })
         ).toBe(0);
       });
+
+      it("keeps sub-collection members when a propagated update fails", async () => {
+        const owner = await createUser("propagate-fails");
+        const member = await createUser("propagate-fails-member");
+        const ghost = await createUser("propagate-fails-ghost");
+        const a = await create(owner.id);
+        const b = await create(owner.id, a.id);
+        await prisma.usersAndCollections.createMany({
+          data: [a.id, b.id].map((collectionId) => ({
+            userId: member.id,
+            collectionId,
+            ...admin,
+          })),
+        });
+        // The update still references this collaborator after their account
+        // is gone, so writing the new membership fails partway through
+        await prisma.user.delete({ where: { id: ghost.id } });
+
+        await expect(
+          settles(
+            updateCollection(owner.id, a.id, {
+              id: a.id,
+              name: "collection",
+              members: [
+                { userId: member.id, ...admin },
+                { userId: ghost.id, ...admin },
+              ],
+              propagateToSubcollections: true,
+            })
+          )
+        ).rejects.toThrow();
+
+        expect(
+          await prisma.usersAndCollections.count({
+            where: {
+              userId: member.id,
+              collectionId: { in: [a.id, b.id] },
+            },
+          })
+        ).toBe(2);
+      });
     });
   }
 );
