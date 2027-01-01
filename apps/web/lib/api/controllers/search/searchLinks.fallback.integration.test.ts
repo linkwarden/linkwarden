@@ -102,6 +102,90 @@ describe("searchLinks without Meilisearch", () => {
     }
   });
 
+  describe("inside a list", () => {
+    let rustId: number;
+    const links: Record<string, number> = {};
+
+    // Signed in, like the app's tag and pinned pages
+    const searchList = async (
+      list: { tagId?: number; pinnedOnly?: boolean },
+      searchQueryString?: string
+    ) => {
+      const result = await searchLinks({
+        userId: ownerId,
+        query: { sort: Sort.DateOldestFirst, searchQueryString, ...list },
+      });
+      return ((result.data as any).links as { name: string }[]).map(
+        (link) => link.name
+      );
+    };
+
+    beforeAll(async () => {
+      const guides = await prisma.collection.create({
+        data: { name: "Guides", ownerId, createdById: ownerId },
+      });
+      for (const [name, tag, pinned] of [
+        ["Rust guide", "rust", true],
+        ["Rust notes", "rust", false],
+        ["Go guide", "go", false],
+        ["Python notes", "python", false],
+      ] as const)
+        links[name] = (
+          await prisma.link.create({
+            data: {
+              name,
+              url: `https://example.test/${encodeURIComponent(name)}`,
+              collectionId: guides.id,
+              createdById: ownerId,
+              collectionOrder: Object.keys(links).length,
+              tags: {
+                connectOrCreate: {
+                  where: { name_ownerId: { name: tag, ownerId } },
+                  create: { name: tag, ownerId },
+                },
+              },
+              ...(pinned ? { pinnedBy: { connect: { id: ownerId } } } : {}),
+            },
+          })
+        ).id;
+      rustId = (
+        await prisma.tag.findFirstOrThrow({ where: { name: "rust", ownerId } })
+      ).id;
+    });
+
+    afterAll(async () => {
+      await prisma.link.deleteMany({
+        where: { id: { in: Object.values(links) } },
+      });
+    });
+
+    it("narrows a tag's links to the ones that match", async () => {
+      expect(await searchList({ tagId: rustId })).toEqual([
+        "Rust guide",
+        "Rust notes",
+      ]);
+      expect(await searchList({ tagId: rustId }, "guide")).toEqual([
+        "Rust guide",
+      ]);
+      expect(await searchList({ tagId: rustId }, "python")).toEqual([]);
+    });
+
+    it("narrows the pinned links to the ones that match", async () => {
+      expect(await searchList({ pinnedOnly: true })).toEqual(["Rust guide"]);
+      expect(await searchList({ pinnedOnly: true }, "guide")).toEqual([
+        "Rust guide",
+      ]);
+      expect(await searchList({ pinnedOnly: true }, "notes")).toEqual([]);
+    });
+
+    it("searches every link outside a list", async () => {
+      expect(await searchList({})).toEqual(
+        expect.arrayContaining(["Grocery list", ...Object.keys(links)])
+      );
+      expect(await searchList({}, "guide")).toEqual(["Rust guide", "Go guide"]);
+    });
+  });
+
   it("searches text in double quotes for what's inside them", async () => {
     expect(await search('"Grocery"')).toEqual([untagged]);
     expect(await search('"Grocery" list')).toEqual([]);
