@@ -9,6 +9,7 @@ import {
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
 import { nextCollectionOrder } from "@linkwarden/lib/linkOrder";
 import { isUrlSafeForServerSideFetch } from "@linkwarden/lib/ssrf";
+import findDuplicateLink from "@/lib/api/findDuplicateLink";
 
 export default async function postLink(
   body: PostLinkSchemaType,
@@ -45,20 +46,8 @@ export default async function postLink(
     },
   });
 
-  if (user?.preventDuplicateLinks) {
-    const url = link.url?.trim().replace(/\/+$/, ""); // trim and remove trailing slashes from the URL
-    const hasWwwPrefix = url?.includes(`://www.`);
-    const urlWithoutWww = hasWwwPrefix ? url?.replace(`://www.`, "://") : url;
-    const urlWithWww = hasWwwPrefix ? url : url?.replace("://", `://www.`);
-
-    const existingLink = await prisma.link.findFirst({
-      where: {
-        OR: [{ url: urlWithWww }, { url: urlWithoutWww }],
-        collection: {
-          ownerId: userId,
-        },
-      },
-    });
+  if (user?.preventDuplicateLinks && link.url) {
+    const existingLink = await findDuplicateLink(userId, link.url);
 
     if (existingLink)
       return {

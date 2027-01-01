@@ -19,6 +19,7 @@ import { nextCollectionOrder } from "@linkwarden/lib/linkOrder";
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
 import getLinkTypeFromFormat from "@linkwarden/lib/getLinkTypeFromFormat";
 import captureEvent from "@/lib/api/captureEvent";
+import findDuplicateLink from "@/lib/api/findDuplicateLink";
 
 export const config = {
   api: {
@@ -107,24 +108,6 @@ function readLinkFields(fields: formidable.Fields) {
   }
 
   return dataValidation.data;
-}
-
-// A Link the user already has with the same address, the way POST
-// /api/v1/links looks for one
-async function findDuplicateLink(userId: number, address: string) {
-  const url = address.trim().replace(/\/+$/, "");
-  const hasWwwPrefix = url.includes(`://www.`);
-  const urlWithoutWww = hasWwwPrefix ? url.replace(`://www.`, "://") : url;
-  const urlWithWww = hasWwwPrefix ? url : url.replace("://", `://www.`);
-
-  return prisma.link.findFirst({
-    where: {
-      OR: [{ url: urlWithWww }, { url: urlWithoutWww }],
-      collection: {
-        ownerId: userId,
-      },
-    },
-  });
 }
 
 /** ------------------ */
