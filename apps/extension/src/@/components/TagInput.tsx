@@ -5,6 +5,7 @@ import { FormControl } from "./ui/Form.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/Popover.tsx";
 import { ResponseTags } from "../lib/actions/tags.ts";
 import { useListboxKeys } from "../../hooks/useListboxKeys.ts";
+import { parseTagNames } from "../lib/tags.ts";
 
 type Props = {
   value: { name: string; id?: number }[];
@@ -47,11 +48,16 @@ export default function TagInput({
     setOpen(false);
   };
 
-  // Enter turns whatever is typed in the search box into a brand new tag.
+  // Enter turns whatever is typed in the search box into brand new tags. Commas
+  // separate several tags at once, so "tag1, tag2" adds two tags.
   const handleAddSearchAsTag = () => {
-    if (!search || value.some((v) => v.name === search)) return;
+    const names = parseTagNames(search).filter(
+      (name) => !value.some((v) => v.name === name),
+    );
 
-    onChange([...value, { name: search }]);
+    if (names.length === 0) return;
+
+    onChange([...value, ...names.map((name) => ({ name }))]);
     setSearch("");
     onSearchChange?.("");
   };
