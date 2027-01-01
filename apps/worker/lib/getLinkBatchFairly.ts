@@ -151,24 +151,7 @@ async function pickInTurns({
   if (users.length === 0)
     return { linkIds: [], userIds: [], updatedAt: new Map() };
 
-  const linkUserMap = new Map<number, number>();
-
-  for (const user of users) {
-    const userLinks = await prisma.link.findMany({
-      where: { createdBy: { id: user.id }, ...baseLinkWhere },
-      orderBy: userLinksOrderBy,
-      take: maxBatchLinks,
-      select: { id: true },
-    });
-
-    linkUserMap.set(user.id, userLinks.length);
-  }
-
-  const uniqueUsersWithLinks = Array.from(linkUserMap.entries())
-    .filter(([, count]) => count > 0)
-    .map(([userId]) => userId);
-
-  // Pick one `linksPerUser` from the `linkUserMap` recursively until we reach the `maxBatchLinks` OR run out of links
+  // Pick `linksPerUser` from each of the `users` in turns until we reach the `maxBatchLinks` OR run out of links
   const linksPerUser = Math.max(1, Math.floor(maxBatchLinks / users.length));
 
   const nextOffset = new Map<number, number>();
@@ -215,7 +198,9 @@ async function pickInTurns({
 
   return {
     linkIds: Array.from(picked),
-    userIds: uniqueUsersWithLinks,
+    userIds: users
+      .map(({ id }) => id)
+      .filter((id) => (nextOffset.get(id) ?? 0) > 0),
     updatedAt: new Map(users.map((user) => [user.id, user.updatedAt])),
   };
 }
