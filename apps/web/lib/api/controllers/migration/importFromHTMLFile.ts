@@ -228,7 +228,7 @@ const createLink = async (
   tags?: string[],
   importDate?: Date
 ) => {
-  url = shortenText(url.trim(), 2047);
+  url = url.trim();
   try {
     new URL(url);
   } catch (e) {

@@ -78,7 +78,7 @@ export default async function importFromPocket(
 
       await prisma.link.create({
         data: {
-          url: shortenText(link.url, 2047)?.trim(),
+          url: link.url?.trim(),
           name: shortenText(link.title, 254)?.trim() || "",
           importDate: link.time_added
             ? new Date(Number(link.time_added) * 1000).toISOString()

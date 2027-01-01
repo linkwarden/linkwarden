@@ -80,7 +80,7 @@ export default async function importFromOmnivore(
 
       await prisma.link.create({
         data: {
-          url: shortenText(item.url?.trim(), 2047),
+          url: item.url?.trim(),
           name: shortenText(item.title?.trim(), 254) || "",
           description: shortenText(item.description?.trim(), 2047) || "",
           image: item.thumbnail || "",

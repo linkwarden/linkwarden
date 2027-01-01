@@ -2,18 +2,15 @@
 // the file is read, which is where saving tools write the page's address.
 export const SAVED_PAGE_HEAD_BYTES = 64 * 1024;
 
-const MAX_URL_LENGTH = 2048;
-
-// The comments saving tools write before the page's <head>. An address one
-// character over the limit is still matched, so it's turned down rather than
-// cut short.
+// The comments saving tools write before the page's <head>. The address runs
+// to the end of the comment, however long it is.
 //   SingleFile:      <!-- Page saved with SingleFile \n url: https://… \n saved date: … -->
 //   Chrome and Edge: <!-- saved from url=(0021)https://example.com/ -->
 //   monolith:        <!-- Saved from https://example.com/ at <date> using monolith v2 -->
 const URL_COMMENTS = [
-  /<!--\s*Page saved with SingleFile\s+url:\s*(\S{1,2049}?)(?=\s|-->)/i,
-  /<!--\s*saved from url=\(\d{1,5}\)(\S{1,2049}?)\s*-->/i,
-  /<!--\s*Saved from (\S{1,2049}) at [^>]{0,200}? using monolith/i,
+  /<!--\s*Page saved with SingleFile\s+url:\s*(\S+?)(?=\s|-->)/i,
+  /<!--\s*saved from url=\(\d{1,5}\)(\S+?)\s*-->/i,
+  /<!--\s*Saved from (\S+) at [^>]{0,200}? using monolith/i,
 ];
 
 // The part before <head> or <body>, so a page that quotes such a comment in
@@ -25,8 +22,6 @@ const prelude = (html: string) => {
 };
 
 const isWebUrl = (value: string) => {
-  if (value.length > MAX_URL_LENGTH) return false;
-
   try {
     const { protocol } = new URL(value);
     return protocol === "http:" || protocol === "https:";

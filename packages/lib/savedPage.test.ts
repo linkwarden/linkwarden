@@ -67,15 +67,13 @@ describe("getSavedPageUrl", () => {
     }
   });
 
-  it("turns down an address over 2048 characters instead of cutting it short", () => {
-    const fits = `https://example.com/${"a".repeat(2048 - 20)}`;
-    const tooLong = `${fits}b`;
+  it("keeps an address over 2048 characters whole", () => {
+    const url = `https://example.com/share#${"a".repeat(3676)}`;
 
-    expect(fits).toHaveLength(2048);
-    expect(getSavedPageUrl(singleFile(fits))).toBe(fits);
-    expect(getSavedPageUrl(singleFile(tooLong))).toBeNull();
-    expect(getSavedPageUrl(chrome(tooLong))).toBeNull();
-    expect(getSavedPageUrl(monolith(tooLong))).toBeNull();
+    expect(url.length).toBe(3702);
+    expect(getSavedPageUrl(singleFile(url))).toBe(url);
+    expect(getSavedPageUrl(chrome(url))).toBe(url);
+    expect(getSavedPageUrl(monolith(url))).toBe(url);
   });
 
   it("only reads the start of a large file, quickly", () => {

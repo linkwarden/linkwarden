@@ -127,7 +127,7 @@ export const PostSessionSchema = z.object({
 
 export const PostLinkSchema = z.object({
   type: z.enum(["url", "pdf", "image", "monolith"]).nullish(),
-  url: z.string().trim().max(2048).url().optional(),
+  url: z.string().trim().url().optional(),
   name: z.string().trim().max(2048).optional(),
   description: z.string().trim().max(2048).optional(),
   image: z.enum(["jpeg", "png"]).optional(),
@@ -153,7 +153,7 @@ export type PostLinkSchemaType = z.infer<typeof PostLinkSchema>;
 export const UpdateLinkSchema = z.object({
   id: z.number(),
   name: z.string().trim().max(2048).nullish(),
-  url: z.string().trim().max(2048).nullish(),
+  url: z.string().trim().nullish(),
   description: z.string().trim().max(2048).nullish(),
   icon: z.string().trim().max(50).nullish(),
   iconWeight: z.string().trim().max(50).nullish(),
@@ -214,7 +214,7 @@ export const UploadFileSchema = z.object({
       `Only ${ACCEPTED_TYPES.join(", ")} files are accepted.`
     ),
   id: z.number().optional(),
-  url: z.string().trim().max(2048).url().optional(),
+  url: z.string().trim().url().optional(),
   format: z.enum(ArchivedFormat),
 });
 
@@ -259,7 +259,7 @@ export type UpdateTagSchemaType = z.infer<typeof UpdateTagSchema>;
 
 export const PostRssSubscriptionSchema = z.object({
   name: z.string().max(50),
-  url: z.string().url().max(2048),
+  url: z.string().url(),
   collectionId: z.number().optional(),
   collectionName: z.string().max(50).optional(),
 });

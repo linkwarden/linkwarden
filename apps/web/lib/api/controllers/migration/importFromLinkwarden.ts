@@ -89,7 +89,7 @@ export default async function importFromLinkwarden(
 
       const newLink = await prisma.link.create({
         data: {
-          url: shortenText(link.url?.trim(), 2047),
+          url: link.url?.trim(),
           name: shortenText(link.name?.trim(), 254),
           description: shortenText(link.description?.trim(), 254),
           importDate: new Date(link.importDate || link.createdAt),

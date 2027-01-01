@@ -84,6 +84,20 @@ describe("uploadFileForm", () => {
     expect(fieldsOf(body)).toEqual({ url: [url], name: [url] });
   });
 
+  it("keeps an address over 2048 characters whole", async () => {
+    const url = `https://example.com/share#${"a".repeat(3676)}`;
+
+    const { body } = await uploadFileForm(
+      {},
+      file(singleFile(url, "The article"), "text/html", "page.html")
+    );
+
+    expect(fieldsOf(body)).toEqual({
+      url: [url],
+      name: ["The article"],
+    });
+  });
+
   it("keeps a name the user typed over the page's title", async () => {
     const { body } = await uploadFileForm(
       { name: "Mine" },
