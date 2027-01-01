@@ -16,7 +16,6 @@ import { azure } from "@ai-sdk/azure";
 import { anthropic } from "@ai-sdk/anthropic";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createOllama } from "ollama-ai-provider-v2";
-import { titleCase } from "@linkwarden/lib/utils";
 import { shortenText } from "@linkwarden/lib/shortenText";
 
 // Function to concat /api with the base URL properly
@@ -141,8 +140,15 @@ export default async function autoTagLink(user: User, linkId: number) {
     } else if (user.aiTaggingMethod === AiTaggingMethod.PREDEFINED) {
       tags = tags.filter((tag: string) => user.aiPredefinedTags.includes(tag));
     } else if (user.aiTaggingMethod === AiTaggingMethod.GENERATE) {
+      // The prompt asks for uppercase acronyms; preserve the model's casing
+      // beyond the first character of each word.
       tags = tags.map((tag: string) =>
-        tag.length > 3 ? titleCase(tag.toLowerCase()) : tag
+        tag.length > 3
+          ? tag
+              .split(" ")
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(" ")
+          : tag
       );
     }
 
