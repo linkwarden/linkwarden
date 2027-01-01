@@ -10,6 +10,7 @@ module.exports = {
       "zh-TW",
       "uk",
       "pt-BR",
+      "ro",
       "ja",
       "es",
       "de",
