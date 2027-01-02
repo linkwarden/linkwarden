@@ -1,30 +1,63 @@
 import { useRouter } from "next/router";
 import {
   ComponentType,
+  KeyboardEvent,
   ReactElement,
   useCallback,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
+import { useTranslation } from "next-i18next";
 import { styles } from "./styles";
 import { Option } from "@linkwarden/types/inputSelect";
-import { CollectionIncludingMembersAndLinkCount } from "@linkwarden/types/global";
 import CreatableSelect from "react-select/creatable";
-import Select, { components, MenuListProps } from "react-select";
+import Select, {
+  components,
+  MenuListProps,
+  OptionProps,
+  SelectInstance,
+  StylesConfig,
+} from "react-select";
 import { useCollections } from "@linkwarden/router/collections";
 import clsx from "clsx";
 import VirtualRows, { useVirtualRows } from "@/components/VirtualRows";
+import {
+  ancestorIds,
+  buildTree,
+  matchesSearch,
+  TreeNode,
+  visibleRows,
+} from "@/lib/client/collectionTree";
+
+// A collection in the list. The value picked can also be a collection being
+// created, or the default passed in before the collections have loaded, which
+// have only a label and maybe a value.
+type CollectionOption = Option &
+  Partial<
+    TreeNode<{
+      id: number;
+      name: string;
+      parentId: number | null;
+      ownerId: number;
+      count?: { links: number };
+    }>
+  >;
 
 const DefaultMenuList = components.MenuList as ComponentType<
-  MenuListProps<Option, false>
+  MenuListProps<CollectionOption, false>
 >;
 
-// An option's height (name over its path) until rows are measured.
-const ESTIMATED_OPTION_HEIGHT = 57;
+// An option's height (one line) until rows are measured.
+const ESTIMATED_OPTION_HEIGHT = 37;
+
+// Indent per tree level, in rem.
+const INDENT = 1.25;
 
 // Renders only the options near the visible part of the menu, since it can
 // list thousands of collections.
-function VirtualMenuList(props: MenuListProps<Option, false>) {
+function VirtualMenuList(props: MenuListProps<CollectionOption, false>) {
   // react-select's own option elements, passed through untouched so a row that
   // stays mounted isn't rendered again (Children.toArray would clone them).
   const options = (
@@ -49,6 +82,18 @@ function VirtualMenuList(props: MenuListProps<Option, false>) {
     ),
     [options]
   );
+
+  // react-select scrolls to the highlighted option only while it's mounted, so
+  // the virtual list brings it in: the chosen collection when the menu opens
+  // deep in the list, or the next one on arrow keys.
+  const focusedIndex = options.findIndex(
+    (option) => (option.props as OptionProps).isFocused
+  );
+  const { virtualizer } = rows;
+
+  useEffect(() => {
+    if (focusedIndex >= 0) virtualizer.scrollToIndex(focusedIndex);
+  }, [focusedIndex, virtualizer]);
 
   return (
     <DefaultMenuList {...props}>
@@ -81,11 +126,10 @@ export default function CollectionSelection({
   onBlur,
   className,
 }: Props) {
+  const { t } = useTranslation();
   const { data: collections = [] } = useCollections();
 
   const router = useRouter();
-
-  const [options, setOptions] = useState<Option[]>([]);
 
   const collectionId = Number(router.query.id);
 
@@ -100,108 +144,177 @@ export default function CollectionSelection({
     };
   }
 
-  // The names of a collection's parents, top level first. `visited` starts with
-  // the collection itself, so a parent cycle stops before coming back round.
-  const getParentNames = (
-    collection: CollectionIncludingMembersAndLinkCount,
-    collectionsById: Map<number, CollectionIncludingMembersAndLinkCount>
-  ): string[] => {
-    const parentNames: string[] = [];
-    const visited = new Set<number>([collection.id as number]);
-    let parentId = collection.parentId;
-
-    while (parentId && !visited.has(parentId)) {
-      const parent = collectionsById.get(parentId);
-      if (!parent) break;
-
-      visited.add(parentId);
-      parentNames.unshift(parent.name);
-      parentId = parent.parentId;
-    }
-
-    return parentNames;
-  };
-
-  useEffect(() => {
-    // A map rather than find, which is quadratic over thousands of collections
-    const collectionsById = new Map(
-      collections.map((e) => [e.id as number, e])
-    );
-
-    const formattedCollections = collections
-      .map((e) => {
-        return {
-          value: e.id,
+  // Built once per change to the collections: react-select keeps the
+  // highlighted option by identity, so options rebuilt on every render would
+  // send the highlight back to the top whenever a branch opens or closes.
+  const tree = useMemo(
+    () =>
+      buildTree(
+        collections.map((e) => ({
+          id: e.id as number,
+          name: e.name,
+          parentId: e.parentId ?? null,
+          value: e.id as number,
           label: e.name,
-          parentsLabel: [...getParentNames(e, collectionsById), e.name].join(
-            " > "
-          ),
           ownerId: e.ownerId,
           count: e._count,
-          parentId: e.parentId,
-        };
-      })
-      .sort((a, b) => {
-        return a.parentsLabel.localeCompare(b.parentsLabel);
-      });
+        }))
+      ),
+    [collections]
+  );
 
-    setOptions(formattedCollections);
-  }, [collections]);
+  const [selected, setSelected] = useState<CollectionOption | null>(
+    showDefaultValue ? defaultValue ?? null : null
+  );
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const [search, setSearch] = useState("");
+  const searching = search.trim() !== "";
 
-  const customOption = ({ data, innerProps }: any) => {
+  const selectedId =
+    typeof selected?.value === "number" ? selected.value : undefined;
+
+  // The value as the list's own option, which is how react-select finds it to
+  // highlight it when the menu opens.
+  const value =
+    (selectedId !== undefined && tree.byId.get(selectedId)) || selected;
+
+  // The chosen collection's branch opens on its own, so the list shows where
+  // it sits.
+  useEffect(() => {
+    if (selectedId === undefined) return;
+
+    const ids = ancestorIds(tree, selectedId);
+    setExpanded((open) => {
+      if (ids.every((id) => open.has(id))) return open;
+
+      const next = new Set(open);
+      ids.forEach((id) => next.add(id));
+      return next;
+    });
+  }, [tree, selectedId]);
+
+  const options = useMemo(
+    () => visibleRows(tree, expanded, search),
+    [tree, expanded, search]
+  );
+
+  // While searching, a branch shows as open only when a match is under it.
+  const searchParents = useMemo(
+    () =>
+      searching ? new Set(options.map((option) => option.treeParentId)) : null,
+    [searching, options]
+  );
+
+  const toggle = (id: number) =>
+    setExpanded((open) => {
+      const next = new Set(open);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const selectRef = useRef<SelectInstance<CollectionOption, false>>(null);
+
+  // Right opens the highlighted collection's branch and left closes it. While
+  // searching they move the cursor in the search text instead.
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (searching || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+
+    const select = selectRef.current;
+    const focused = select?.props.menuIsOpen
+      ? select.state.focusedOption
+      : null;
+    if (!focused?.hasChildren || focused.id === undefined) return;
+
+    if (expanded.has(focused.id) === (e.key === "ArrowRight")) return;
+
+    e.preventDefault();
+    toggle(focused.id);
+  };
+
+  const handleChange = (option: CollectionOption | null) => {
+    setSelected(option);
+    onChange(option);
+  };
+
+  const customOption = ({
+    data,
+    innerProps,
+    isFocused,
+    isSelected,
+  }: OptionProps<CollectionOption, false>) => {
+    const open =
+      data.id !== undefined &&
+      (searchParents ? searchParents.has(data.id) : expanded.has(data.id));
+
     return (
       <div
         {...innerProps}
-        className="px-2 py-2 border-b border-neutral-content hover:bg-neutral-content duration-100 cursor-pointer"
+        className={clsx(
+          "flex items-center gap-1 py-2 pr-2 border-b border-neutral-content hover:bg-neutral-content duration-100 cursor-pointer",
+          isFocused && "bg-neutral-content",
+          isSelected && "font-semibold"
+        )}
+        style={{ paddingLeft: `${0.25 + (data.depth ?? 0) * INDENT}rem` }}
       >
-        <div className="flex w-full justify-between items-center">
-          <span>{data.label}</span>
-          <span className="text-sm text-neutral">{data.count?.links}</span>
-        </div>
-        <div className="text-xs text-gray-600 dark:text-gray-300">
-          {data.parentsLabel}
-        </div>
+        {data.hasChildren ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            disabled={searching}
+            aria-expanded={open}
+            aria-label={t(open ? "hide_subcollections" : "show_subcollections")}
+            onClick={(e) => {
+              // Opening a branch isn't choosing the collection.
+              e.stopPropagation();
+              if (data.id !== undefined) toggle(data.id);
+            }}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-60 hover:opacity-100"
+          >
+            <i
+              className={clsx(
+                "bi-caret-right-fill text-xs duration-100",
+                open && "rotate-90"
+              )}
+            />
+          </button>
+        ) : (
+          <span className="w-6 shrink-0" />
+        )}
+        <span
+          className={clsx(
+            "grow truncate",
+            // Parents shown only to place a match.
+            searching && !matchesSearch(data.label, search) && "text-neutral"
+          )}
+        >
+          {data.label}
+        </span>
+        <span className="text-sm text-neutral">{data.count?.links}</span>
       </div>
     );
   };
 
-  if (creatable) {
-    return (
-      <CreatableSelect
-        isClearable={false}
-        className={clsx("react-select-container", className)}
-        classNamePrefix="react-select"
-        onChange={onChange}
-        options={options}
-        styles={styles}
-        autoFocus={autoFocus}
-        onBlur={onBlur}
-        defaultValue={showDefaultValue ? defaultValue : null}
-        components={{
-          Option: customOption,
-          MenuList: VirtualMenuList,
-        }}
-        // menuPosition="fixed"
-      />
-    );
-  } else {
-    return (
-      <Select
-        isClearable={false}
-        className={clsx("react-select-container", className)}
-        classNamePrefix="react-select"
-        onChange={onChange}
-        options={options}
-        styles={styles}
-        autoFocus={autoFocus}
-        defaultValue={showDefaultValue ? defaultValue : null}
-        onBlur={onBlur}
-        components={{
-          Option: customOption,
-          MenuList: VirtualMenuList,
-        }}
-        // menuPosition="fixed"
-      />
-    );
-  }
+  const shared = {
+    ref: selectRef,
+    isClearable: false,
+    className: clsx("react-select-container", className),
+    classNamePrefix: "react-select",
+    onChange: handleChange,
+    options,
+    // The list filters itself, keeping each match's parents.
+    filterOption: null,
+    inputValue: search,
+    onInputChange: setSearch,
+    onKeyDown: handleKeyDown,
+    value,
+    styles: styles as StylesConfig<CollectionOption, false>,
+    autoFocus,
+    onBlur,
+    components: {
+      Option: customOption,
+      MenuList: VirtualMenuList,
+    },
+  };
+
+  return creatable ? <CreatableSelect {...shared} /> : <Select {...shared} />;
 }
