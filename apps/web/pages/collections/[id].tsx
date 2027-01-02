@@ -6,7 +6,14 @@ import {
   ViewMode,
 } from "@linkwarden/types/global";
 import { useRouter } from "next/router";
-import React, { ReactElement, useCallback, useEffect, useState } from "react";
+import React, {
+  Fragment,
+  ReactElement,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+import Link from "next/link";
 import MainLayout from "@/layouts/MainLayout";
 import ProfilePhoto from "@/components/ProfilePhoto";
 import usePermissions from "@/hooks/usePermissions";
@@ -44,6 +51,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { NextPageWithLayout } from "../_app";
 import useLinkSort from "@/hooks/useLinkSort";
+import useCollectionParents from "@/hooks/useCollectionParents";
 
 const Page: NextPageWithLayout = () => {
   const { t } = useTranslation();
@@ -81,6 +89,7 @@ const Page: NextPageWithLayout = () => {
     useState<CollectionIncludingMembersAndLinkCount>();
 
   const permissions = usePermissions(activeCollection?.id as number);
+  const parents = useCollectionParents(activeCollection?.id);
 
   useEffect(() => {
     setActiveCollection(
@@ -232,9 +241,29 @@ const Page: NextPageWithLayout = () => {
               />
             )}
 
-            <p className="sm:text-3xl text-2xl w-full py-1 break-words hyphens-auto font-thin">
-              {activeCollection?.name}
-            </p>
+            <div className="min-w-0">
+              {parents.length > 0 && (
+                <nav
+                  aria-label={t("collection_path")}
+                  className="flex flex-wrap items-center gap-x-1 text-sm text-neutral"
+                >
+                  {parents.map((parent) => (
+                    <Fragment key={parent.id}>
+                      <Link
+                        href={`/collections/${parent.id}`}
+                        className="hover:underline"
+                      >
+                        {parent.name}
+                      </Link>
+                      <span aria-hidden>/</span>
+                    </Fragment>
+                  ))}
+                </nav>
+              )}
+              <p className="sm:text-3xl text-2xl w-full py-1 break-words hyphens-auto font-thin">
+                {activeCollection?.name}
+              </p>
+            </div>
           </div>
 
           <DropdownMenu>
