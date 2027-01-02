@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import searchLinks from "./searchLinks";
 import { prisma } from "@linkwarden/prisma";
 import { Sort } from "@linkwarden/types/global";
+import getAccessibleCollectionIds from "@/lib/api/getAccessibleCollectionIds";
 
 const { search } = vi.hoisted(() => ({
   search: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("@linkwarden/prisma", () => ({
 vi.mock("@/lib/api/getAccessibleCollectionIds", () => ({
   default: vi.fn().mockResolvedValue({
     accessibleCollectionIds: [1, 5],
+    visibleCollectionIds: [1, 5],
     memberCollectionIds: [5],
   }),
 }));
@@ -794,5 +796,37 @@ describe("searchLinks leaving words out", () => {
     const excluding = search.mock.calls.find(([q]) => q === '-"book"')![1];
     expect(excluding).toMatchObject({ sort: ["id:desc"] });
     expect(excluding).not.toHaveProperty("showRankingScore");
+  });
+});
+
+describe("searchLinks with a hidden collection", () => {
+  const filterFor = async (query: object) => {
+    vi.mocked(getAccessibleCollectionIds).mockResolvedValueOnce({
+      ownedCollectionIds: [1, 7],
+      memberCollectionIds: [5],
+      accessibleCollectionIds: [1, 7, 5],
+      visibleCollectionIds: [1, 5],
+    });
+    search.mockResolvedValue({ hits: [{ id: 3 }], estimatedTotalHits: 1 });
+    vi.mocked(prisma.link.findMany).mockResolvedValue([{ id: 3 }] as any);
+    await searchLinks({
+      query: { sort: Sort.BestMatch, searchQueryString: "grid", ...query },
+      userId: 2,
+    });
+    return searchCall().filter.slice(1);
+  };
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("has Meilisearch leave out its links, so pages stay full", async () => {
+    expect(await filterFor({})).toEqual(["collectionId NOT IN [7]"]);
+  });
+
+  it("keeps them inside the collection and when they're asked for", async () => {
+    expect(await filterFor({ collectionId: 7 })).toEqual(["collectionId = 7"]);
+    search.mockClear();
+    expect(await filterFor({ includeHidden: true })).toEqual([]);
   });
 });

@@ -58,7 +58,7 @@ describe("checkLinkExists", () => {
 
     expect(exists).toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://links.example.com/api/v1/search?sort=0&searchQueryString=" +
+      "https://links.example.com/api/v1/search?sort=0&includeHidden=true&searchQueryString=" +
         encodeURIComponent("url:https://example.com/a b?x=1&y=2"),
       { headers: { Authorization: "Bearer secret-token" } }
     );

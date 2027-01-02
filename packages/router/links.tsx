@@ -203,18 +203,22 @@ const upsertLinkInInfiniteData = (
   return { ...oldData, pages };
 };
 
+// A hidden collection's links only show in the collection itself. Hiding only
+// affects the collection's owner.
+const isHiddenFor = (collection: any, user: any) =>
+  !!collection?.isHidden && collection.ownerId === user?.id;
+
 const upsertLinkInDashboardData = (
   oldData: any,
   link: LinkIncludingShortenedCollectionAndTags,
-  optimisticId?: number
+  optimisticId?: number,
+  isHidden = false
 ) => {
   if (!oldData) return oldData;
 
-  const updatedLinks = upsertLinkInList(
-    oldData.links ?? [],
-    link,
-    optimisticId
-  ).slice(0, 16);
+  const updatedLinks = isHidden
+    ? oldData.links
+    : upsertLinkInList(oldData.links ?? [], link, optimisticId).slice(0, 16);
 
   const collectionLinks = { ...(oldData.collectionLinks ?? {}) };
   const collectionId = link.collection?.id;
@@ -571,12 +575,23 @@ const useAddLink = ({
         tags: resolvedTags,
       } as LinkIncludingShortenedCollectionAndTags;
 
-      queryClient.setQueriesData({ queryKey: ["links"] }, (oldData: any) =>
-        upsertLinkInInfiniteData(oldData, optimisticLink, tempId)
+      const isHidden = isHiddenFor(resolvedCollection, user);
+
+      queryClient.setQueriesData(
+        {
+          queryKey: ["links"],
+          predicate: ({ queryKey }) =>
+            !isHidden ||
+            new URLSearchParams((queryKey[1] as any)?.params).get(
+              "collectionId"
+            ) === String(collectionId),
+        },
+        (oldData: any) =>
+          upsertLinkInInfiniteData(oldData, optimisticLink, tempId)
       );
 
       queryClient.setQueryData(["dashboardData"], (oldData: any) =>
-        upsertLinkInDashboardData(oldData, optimisticLink, tempId)
+        upsertLinkInDashboardData(oldData, optimisticLink, tempId, isHidden)
       );
 
       return {
@@ -603,9 +618,12 @@ const useAddLink = ({
       _link,
       context
     ) => {
-      queryClient.setQueriesData({ queryKey: ["links"] }, (oldData: any) =>
-        upsertLinkInInfiniteData(oldData, data, context?.optimisticId)
-      );
+      if (isHiddenFor(data.collection, queryClient.getQueryData(["user"])))
+        queryClient.invalidateQueries({ queryKey: ["links"] });
+      else
+        queryClient.setQueriesData({ queryKey: ["links"] }, (oldData: any) =>
+          upsertLinkInInfiniteData(oldData, data, context?.optimisticId)
+        );
 
       queryClient.invalidateQueries({ queryKey: ["dashboardData"] });
       queryClient.invalidateQueries({ queryKey: ["collections"] });

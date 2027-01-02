@@ -25,6 +25,7 @@ export default async function search(
       searchQueryString: req.query.searchQueryString
         ? (req.query.searchQueryString as string)
         : undefined,
+      includeHidden: req.query.includeHidden === "true",
     };
 
     const { statusCode, ...data } = await searchLinks({

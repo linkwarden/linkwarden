@@ -12,14 +12,14 @@ export default async function getDashboardData(
   else if (query.sort === Sort.NameAZ) order = { name: "asc" };
   else if (query.sort === Sort.NameZA) order = { name: "desc" };
 
-  const { accessibleCollectionIds } = await getAccessibleCollectionIds(userId);
+  const { visibleCollectionIds } = await getAccessibleCollectionIds(userId);
 
   const pinnedLinks = await prisma.link.findMany({
     take: 10,
     where: {
       AND: [
         {
-          collectionId: { in: accessibleCollectionIds },
+          collectionId: { in: visibleCollectionIds },
         },
         {
           pinnedBy: { some: { id: userId } },
@@ -40,7 +40,7 @@ export default async function getDashboardData(
   const recentlyAddedLinks = await prisma.link.findMany({
     take: 10,
     where: {
-      collectionId: { in: accessibleCollectionIds },
+      collectionId: { in: visibleCollectionIds },
     },
     include: {
       tags: true,

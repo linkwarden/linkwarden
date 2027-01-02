@@ -113,6 +113,7 @@ export type LinkRequestQuery = {
   tagId?: number;
   pinnedOnly?: boolean;
   searchQueryString?: string;
+  includeHidden?: boolean;
 };
 
 export type TagRequestQuery = {

@@ -122,7 +122,7 @@ export async function checkLinkExists(
   }
 
   const url =
-    `${baseUrl}/api/v1/search?sort=0&searchQueryString=` +
+    `${baseUrl}/api/v1/search?sort=0&includeHidden=true&searchQueryString=` +
     encodeURIComponent(`url:${linkUrl}`);
 
   try {
