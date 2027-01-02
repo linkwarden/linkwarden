@@ -177,7 +177,7 @@ const { scope, Stop, index, delays, waits } = vi.hoisted(() => {
 
 vi.mock("@linkwarden/lib/meilisearchClient", () => ({
   meiliClient: {
-    getIndex: async () => ({}),
+    getIndex: async () => ({ primaryKey: "id" }),
     createIndex: async () => ({}),
     index: () => index,
   },

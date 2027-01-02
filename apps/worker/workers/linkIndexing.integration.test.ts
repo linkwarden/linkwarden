@@ -37,7 +37,7 @@ const { scope, StopIndexing, linksIndex } = vi.hoisted(() => {
 
 vi.mock("@linkwarden/lib/meilisearchClient", () => ({
   meiliClient: {
-    getIndex: vi.fn().mockResolvedValue({}),
+    getIndex: vi.fn().mockResolvedValue({ primaryKey: "id" }),
     createIndex: vi.fn(),
     index: vi.fn(() => linksIndex),
   },
