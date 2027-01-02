@@ -101,9 +101,11 @@ export function buildManifest(target: ManifestTarget) {
     icons,
     permissions: [
       "storage",
+      "alarms",
       "scripting",
       "activeTab",
       "tabs",
+      ...(target === "default" ? ["tabGroups"] : []),
       ...(options.bookmarks ? ["bookmarks"] : []),
       "contextMenus",
     ],
