@@ -54,6 +54,26 @@ test.describe("Options page", () => {
     });
   });
 
+  test("Signs in with an address missing a slash after the scheme", async ({
+    page,
+    request,
+    background,
+    baseURL,
+  }) => {
+    const user = await createUser(request);
+
+    // The URL check accepts "http:/host", which the browser reads as
+    // http://host
+    const url = new URL(baseURL!);
+    await page.getByLabel("URL").fill(`${url.protocol}/${url.host}`);
+    await page.getByLabel("Username or Email").fill(user.username);
+    await page.getByLabel("Password").fill(user.password);
+    await page.getByRole("button", { name: "Save" }).click();
+
+    await expect(page.getByText(`Signed in to ${url.host}`)).toBeVisible();
+    expect(await storedConfig(background)).toMatchObject({ baseUrl: baseURL });
+  });
+
   test("Stays signed out after a wrong password", async ({
     page,
     request,

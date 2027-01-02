@@ -10,9 +10,24 @@ const DEFAULTS: configType = {
 
 const CONFIG_KEY = 'linkwarden_config';
 
+// The instance address as requests are built from it: no trailing slash, and
+// written out the way the browser reads it. The URL check on the options form
+// passes "https:/example.com", which browsers read as https://example.com but
+// axios refuses, failing every request.
+export function normalizeBaseUrl(baseUrl: string) {
+  if (!baseUrl) return baseUrl;
+
+  const url = new URL(baseUrl.trim());
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+}
+
 export async function getConfig(): Promise<configType> {
-  const config = await getStorageItem(CONFIG_KEY);
-  return config ? JSON.parse(config) : DEFAULTS;
+  const saved = await getStorageItem(CONFIG_KEY);
+  if (!saved) return DEFAULTS;
+
+  // Also mends an address saved before it was normalized.
+  const config: configType = JSON.parse(saved);
+  return { ...config, baseUrl: normalizeBaseUrl(config.baseUrl) };
 }
 
 export async function saveConfig(config: configType) {
