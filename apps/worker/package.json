@@ -22,8 +22,8 @@
     "@mozilla/readability": "^0.6.0",
     "@openrouter/ai-sdk-provider": "1.5.4",
     "ai": "^5.0.113",
-    "axios": "^1.20.0",
-    "dompurify": "^3.4.17",
+    "axios": "^1.21.0",
+    "dompurify": "^3.5.0",
     "handlebars": "^4.7.10",
     "https-proxy-agent": "^7.0.6",
     "jsdom": "^22.1.0",
@@ -34,7 +34,7 @@
     "rss-parser": "^3.13.0",
     "socks-proxy-agent": "^8.0.2",
     "tsx": "^4.19.3",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.57.0",
