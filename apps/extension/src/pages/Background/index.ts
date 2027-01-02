@@ -195,10 +195,26 @@ const browser = getBrowser();
 // This is for the context menus!
 // Example taken from: https://github.com/GoogleChrome/chrome-extensions-samples/blob/main/api-samples/contextMenus/basic/sample.js
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "open-instance") {
+    await openInstance();
+    return;
+  }
   // eslint-disable-next-line @typescript-eslint/ban-ts-comment
   // @ts-ignore
   await genericOnClick(info, tab);
 });
+
+// The browser's own first item in the toolbar button's menu always opens the
+// manifest's homepage_url (linkwarden.app), so this item opens the instance
+// the extension is signed in to, self-hosted ones included.
+async function openInstance() {
+  if (!(await isConfigured())) {
+    await browser.runtime.openOptionsPage();
+    return;
+  }
+  const { baseUrl } = await getConfig();
+  await browser.tabs.create({ url: baseUrl });
+}
 
 // A generic onclick callback function.
 async function genericOnClick(
@@ -297,6 +313,11 @@ browser.runtime.onInstalled.addListener(async function () {
     id: "save-all-tabs",
     title: "Save all tabs to Linkwarden",
     contexts: ["page"],
+  });
+  browser.contextMenus.create({
+    id: "open-instance",
+    title: "Open Linkwarden",
+    contexts: ["action"],
   });
 });
 

@@ -97,6 +97,9 @@ export function buildManifest(target: ManifestTarget) {
     options_ui: {
       page: "src/pages/Options/options.html",
       browser_style: false,
+      // Embedded, Chrome's "Options" lands on the extension's details page
+      // (On/off, permissions, ...) with the form behind a link at the bottom.
+      open_in_tab: true,
     },
     icons,
     permissions: [
