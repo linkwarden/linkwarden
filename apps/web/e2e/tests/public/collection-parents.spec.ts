@@ -189,6 +189,39 @@ test.describe(
       );
     });
 
+    test("Opening a collection from a link's card unfolds the sidebar down to it and scrolls to it", async ({
+      page,
+      request,
+    }) => {
+      const owner = await createUser(request, "owner");
+      // Enough collections above it that the sidebar has to scroll to show it
+      for (let i = 0; i < 30; i++) await createNestedCollection(request, owner);
+      const a = await createNestedCollection(request, owner);
+      const b = await createNestedCollection(request, owner, a.id);
+      const c = await createNestedCollection(request, owner, b.id);
+      await createLink(request, owner, b.id);
+
+      await login(page, owner);
+      const sidebar = page.locator("#sidebar");
+      const inSidebar = (collection: { id: number }) =>
+        sidebar.locator(`a[href="/collections/${collection.id}"]`);
+      await expect(inSidebar(a)).toBeAttached();
+      await expect(inSidebar(a)).not.toBeInViewport();
+      await expect(inSidebar(b)).toBeHidden();
+
+      // Moving there in the app, not loading the page on it. The sidebar
+      // doesn't list the collection yet, so this is the link card's.
+      await page.locator(`a[href="/collections/${b.id}"]`).first().click();
+      await expect(page).toHaveURL(`/collections/${b.id}`);
+
+      // Unfolded down to the collection and the collection itself, which
+      // shows in bold
+      await expect(
+        sidebar.locator(".is-active p.font-semibold", { hasText: b.name })
+      ).toBeInViewport();
+      await expect(inSidebar(c)).toBeVisible();
+    });
+
     test("The sidebar counts a link once after its collection moves under a newer one", async ({
       page,
       request,

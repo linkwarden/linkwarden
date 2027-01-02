@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Tree, {
   mutateTree,
   moveItemOnTree,
@@ -57,7 +57,6 @@ const CollectionListing = () => {
     if (collections.length > 0) {
       return buildTreeFromCollections(
         collections,
-        router,
         t("view_all"),
         tree,
         user?.collectionOrder
@@ -68,6 +67,53 @@ const CollectionListing = () => {
   useEffect(() => {
     setTree(initialTree);
   }, [initialTree]);
+
+  const activeCollectionId = Number(
+    router.asPath.match(/^\/collections\/(\d+)/)?.[1]
+  );
+
+  // The open collection shows unfolded with every collection above it, also
+  // after moving to it from a link's collection or another page, not only when
+  // the page loads on it.
+  useEffect(() => {
+    if (!activeCollectionId) return;
+
+    setTree((current) => {
+      let next = current;
+      const visited = new Set<number>();
+      let id: number | null = activeCollectionId;
+
+      while (id && next?.items[id] && !visited.has(id)) {
+        visited.add(id);
+        const item: TreeItem = next.items[id];
+        if (item.hasChildren && !item.isExpanded)
+          next = mutateTree(next, id, { isExpanded: true });
+        id = (item.data as Collection).parentId ?? null;
+      }
+
+      return next;
+    });
+  }, [activeCollectionId, initialTree]);
+
+  // Brings the open collection into view in the sidebar once it has unfolded,
+  // only once per collection so opening other branches doesn't scroll back.
+  const scrolledTo = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!activeCollectionId) {
+      scrolledTo.current = undefined;
+      return;
+    }
+    if (scrolledTo.current === activeCollectionId) return;
+
+    const row = document.querySelector(
+      `[data-sidebar-collection="${activeCollectionId}"]`
+    );
+    if (!row) return;
+
+    scrolledTo.current = activeCollectionId;
+    // Centred rather than at an edge, where the sidebar's fade covers it.
+    row.scrollIntoView({ block: "center" });
+  }, [activeCollectionId, tree]);
 
   useEffect(() => {
     if (user?.username) {
@@ -360,6 +406,7 @@ const renderItem = (
         className="mb-1"
       >
         <div
+          data-sidebar-collection={collection.id}
           className={cn(
             currentPath === `/collections/${collection.id}`
               ? "bg-primary/20 is-active"
@@ -394,7 +441,15 @@ const renderItem = (
                 ></i>
               )}
 
-              <p className="truncate w-full text-xs">{collection.name}</p>
+              <p
+                className={cn(
+                  "truncate w-full text-xs",
+                  currentPath === `/collections/${collection.id}` &&
+                    "font-semibold"
+                )}
+              >
+                {collection.name}
+              </p>
 
               {collection.isPublic && (
                 <i
@@ -441,7 +496,6 @@ const Dropdown = (
 
 const buildTreeFromCollections = (
   collections: CollectionIncludingMembersAndLinkCount[],
-  router: ReturnType<typeof useRouter>,
   viewAllLabel: string,
   tree?: TreeData,
   order?: number[]
@@ -514,24 +568,6 @@ const buildTreeFromCollections = (
     },
     {}
   );
-
-  const activeCollectionId = Number(router.asPath.split("/collections/")[1]);
-
-  if (activeCollectionId) {
-    for (const item in items) {
-      const collection = items[item];
-      if (Number(item) === activeCollectionId && collection.data.parentId) {
-        // get all the parents of the active collection recursively until root and set isExpanded to true
-        let parentId = collection.data.parentId || null;
-        const visited = new Set<number>();
-        while (parentId && items[parentId] && !visited.has(parentId)) {
-          visited.add(parentId);
-          items[parentId].isExpanded = true;
-          parentId = items[parentId].data.parentId;
-        }
-      }
-    }
-  }
 
   collections.forEach((collection) => {
     const parentId = collection.parentId;
