@@ -310,8 +310,9 @@ export const authProviders: AuthProviderEntry[] = [
       generic(
         "42-school",
         "42 School",
-        process.env.FORTY_TWO_CLIENT_ID,
-        process.env.FORTY_TWO_CLIENT_SECRET,
+        process.env.FORTYTWO_CLIENT_ID || process.env.FORTY_TWO_CLIENT_ID,
+        process.env.FORTYTWO_CLIENT_SECRET ||
+          process.env.FORTY_TWO_CLIENT_SECRET,
         {
           authorizationUrl: "https://api.intra.42.fr/oauth/authorize",
           tokenUrl: "https://api.intra.42.fr/oauth/token",
