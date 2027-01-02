@@ -65,7 +65,12 @@ export default function MergeTagsModal({
           placeholder={t("tag_name_placeholder")}
         />
 
-        <Button className="ml-auto" variant="primary" onClick={merge}>
+        <Button
+          className="ml-auto"
+          variant="primary"
+          onClick={merge}
+          disabled={!newTagName.trim()}
+        >
           <i className="bi-intersect text-xl" />
           {t("merge_tags")}
         </Button>

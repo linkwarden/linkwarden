@@ -287,7 +287,7 @@ export const TagBulkDeletionSchema = z.object({
 export type TagBulkDeletionSchemaType = z.infer<typeof TagBulkDeletionSchema>;
 
 export const MergeTagsSchema = z.object({
-  newTagName: z.string().trim().max(50),
+  newTagName: z.string().trim().min(1).max(50),
   tagIds: z.array(z.number()).min(1),
 });
 
