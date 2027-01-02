@@ -4,6 +4,7 @@ import getLinkBatch from "../lib/getLinkBatch";
 import { prisma } from "@linkwarden/prisma";
 import { delay } from "@linkwarden/lib/utils";
 import { MEILI_INDEX_VERSION } from "@linkwarden/lib/constants";
+import { meiliClient } from "@linkwarden/lib/meilisearchClient";
 
 const { linksIndex } = vi.hoisted(() => ({
   linksIndex: {
@@ -111,6 +112,10 @@ describe("startIndexing", () => {
     linksIndex.updateRankingRules.mockResolvedValue({ taskUid: 4 });
     linksIndex.addDocuments.mockResolvedValue({ taskUid: 3 });
     linksIndex.waitForTask.mockResolvedValue({ status: "succeeded" });
+    vi.mocked(meiliClient!.getIndex).mockResolvedValue({} as any);
+    vi.mocked(meiliClient!.createIndex).mockResolvedValue({
+      taskUid: 0,
+    } as any);
     vi.mocked(getLinkBatch).mockImplementation(linkBatchFromInclude as any);
     vi.mocked(prisma.link.count).mockResolvedValue(0);
     vi.mocked(delay).mockRejectedValue(new StopIndexing());
@@ -131,6 +136,28 @@ describe("startIndexing", () => {
     expect(docs).toHaveLength(1);
     expect(docs[0].collection.owner?.password).toBeUndefined();
     expect(JSON.stringify(docs)).not.toContain(owner.password);
+  });
+
+  it("waits for the createIndex task before updating index settings", async () => {
+    vi.mocked(meiliClient!.getIndex).mockRejectedValue(
+      new Error("index not found")
+    );
+    vi.mocked(meiliClient!.createIndex).mockResolvedValue({
+      taskUid: 99,
+    } as any);
+
+    await runOneBatch();
+
+    expect(meiliClient!.createIndex).toHaveBeenCalledWith("links", {
+      primaryKey: "id",
+    });
+    expect(linksIndex.waitForTask).toHaveBeenCalledWith(99, {
+      timeOutMs: 1000000,
+    });
+    const waitOrder = linksIndex.waitForTask.mock.invocationCallOrder[0];
+    const settingsOrder =
+      linksIndex.updateFilterableAttributes.mock.invocationCallOrder[0];
+    expect(waitOrder).toBeLessThan(settingsOrder);
   });
 
   it("keeps the rest of the collection owner's record for future deep search", async () => {
