@@ -1,6 +1,6 @@
 import Link from "next/link";
 import React from "react";
-import { Trans } from "next-i18next";
+import { Trans, useTranslation } from "next-i18next";
 import { Button } from "@/components/ui/button";
 import { LatestAnnouncement } from "@/lib/client/getLatestAnnouncement";
 
@@ -14,6 +14,7 @@ export default function Announcement({
   dismissAnnouncement,
 }: Props) {
   const { id: announcementId, message: announcementMessage } = announcement;
+  const { t } = useTranslation();
 
   return (
     <div className="fixed mx-auto bottom-20 sm:bottom-10 w-full pointer-events-none p-5 z-30">
@@ -47,7 +48,7 @@ export default function Announcement({
             />
           )}
         </p>
-        <Button variant="ghost" size="icon" onClick={dismissAnnouncement}>
+        <Button variant="ghost" size="icon" aria-label={t("dismiss_announcement")} onClick={dismissAnnouncement}>
           <i className="bi-x text-xl"></i>
         </Button>
       </div>
